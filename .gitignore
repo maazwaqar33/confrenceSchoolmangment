@@ -1,8 +1,28 @@
+# Local lab state, backups and tool output
 .phase0-tools/
 .phase2-tools/
+**/lab-state/
+*.pgdump
+
+# Build and machine-specific settings
 **/.gradle/
 **/build/
 **/local.properties
-**/lab-state/
+
+# Local environment files and private credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.envrc
+.pgpass
+pgpass
+.ssh/
+*.key
+*.pem
+*.pk8
+*.keystore
 *.jks
 *.p12
+*.pfx

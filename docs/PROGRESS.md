@@ -84,3 +84,9 @@ The warmed API process had a 77.02 MiB working set before the 0.61-second smoke 
 - **NOT RUN** on a physical LAN with WAN disconnected. Follow the test guide to configure a LAN certificate and listener on an isolated bench, then rerun the smoke from a separate client with the WAN uplink removed.
 - The earlier physical tablet, projector and managed-device feasibility gates remain open. Phase 2 is exercised through the versioned HTTPS API. Client integration belongs to the pending app-shell work.
 - The restore rehearsal used synthetic data. Production release still needs institution-controlled encrypted backup storage, retention, license approval and an independent restore rehearsal.
+
+## December 11, 2026 — Git publication checks
+
+Expanded `.gitignore` coverage for local environment files, database password files, private keys, signing stores and lab database dumps. Generated lab state and tool output remain ignored. Verified that environment examples, Compose files and SQL migrations can still be tracked.
+
+Before publication, Gitleaks 8.30.1 found no secrets in the reachable project history. An independent Git object check found no copies of the local generated credentials, PEM private keys, or private lab artifact paths. Reviewed the checked-in emulator screenshots and verified they contained no embedded text or EXIF metadata.
