@@ -1,0 +1,37 @@
+name: classroom-studio-phase2
+
+services:
+  database:
+    image: classroom-studio/postgres-phase2:18.7
+    build: ./database
+    pull_policy: never
+    environment:
+      POSTGRES_DB: classroom
+      POSTGRES_PASSWORD_FILE: /lab/owner-password
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        install -d -o postgres -g postgres -m 0750 /run/classroom-tls
+        install -o postgres -g postgres -m 0644 /lab/postgres.crt /run/classroom-tls/server.crt
+        install -o postgres -g postgres -m 0600 /lab/postgres.key /run/classroom-tls/server.key
+        install -o postgres -g postgres -m 0600 /lab/api-db-password /run/classroom-tls/api-db-password
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/run/classroom-tls/server.crt -c ssl_key_file=/run/classroom-tls/server.key -c hba_file=/lab/pg_hba.conf
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./lab-state/owner-password:/lab/owner-password:ro
+      - ./lab-state/api-db-password:/lab/api-db-password:ro
+      - ./lab-state/postgres.crt:/lab/postgres.crt:ro
+      - ./lab-state/postgres.key:/lab/postgres.key:ro
+      - ./pg_hba.conf:/lab/pg_hba.conf:ro
+      - ./create-api-role.sh:/docker-entrypoint-initdb.d/001-create-api-role.sh:ro
+    ports:
+      - "127.0.0.1:55432:5432/tcp"
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U postgres -d classroom]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  pgdata:

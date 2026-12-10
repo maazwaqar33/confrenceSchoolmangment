@@ -42,3 +42,45 @@ Windows host with Intel Core i5-12500T, Linux Docker Desktop VM with 12 logical 
 - **NOT RUN** on an isolated physical LAN with WAN disconnected. Verify local DNS, trust, negotiated media, reconnect and the absence of external traffic at the bench router.
 - **NOT RUN** for product cross-class authorization and protected-track delivery. The lab exercises the SFU token gate. A live unauthorized publish/subscribe attempt, revocation, and receiver identity isolation still need dedicated evidence.
 - Product builds, database authorization and restore tests, Go static checks and web UI tests belong to later approved phases. Android dependency notices, a full SBOM, vulnerability review and the owner-selected product license are open.
+
+## December 11, 2026 — Phase 2 accounts and classrooms
+
+**Status: backend implemented and locally verified.** The owner approved this phase with physical feasibility testing deferred. The scope includes the Go HTTPS service, PostgreSQL schema and local test deployment required for Phase 2. Phase 1 client shells and general CI remain pending. See the [local test guide](PHASE-2.md), [API contract](../contracts/openapi/phase2.yaml), and [decision record](decisions/0002-phase-2-auth-classrooms.md).
+
+### Delivered
+
+- Local account bootstrap, provisioning, sign-in, account disablement, expiring sessions and logout with Argon2id and hashed bearer tokens.
+- Administrator-managed classroom membership with server-side checks for teachers, students and displays. Active sessions and attendance are idempotent. An end request for an older session leaves its replacement active.
+- Student-bound single-use enrollment, standard-mode device credentials, device revocation and transactional audit events for privileged changes.
+- Separate database owner and API roles, a verified TLS configuration, repeatable migrations, a hardened PostgreSQL lab image and an executable HTTPS smoke test.
+
+### Verification
+
+| Check | Observed result |
+| --- | --- |
+| Offline Go builds, `go fmt`, `go vet`, `go mod verify` | Passed. Go 1.27.5 built the Windows and Linux amd64 server from staged modules. The launcher was verified from the Windows workspace path containing a space. |
+| `go test -count=1 -v ./...` and Linux `go test -race -count=1 -v ./...` | Passed on Windows and WSL against a fresh PostgreSQL 18.7 lab. Eight concurrent start requests produced one session. Eight concurrent redemptions produced one device. The suite covered cross-class access, role separation, code expiry and replay, revocation, idempotency and audit permissions. |
+| Standalone HTTPS with `deployment/phase2/smoke.mjs` | Passed. The separate API process rejected the untrusted CA and a mismatched hostname. PostgreSQL rejected plaintext TCP. HTTPS smoke exercised login, class access, attendance, enrollment, replay, revocation, session end and logout. |
+| Compose and schema setup | Compose configuration validated. Built and scanned the hardened image, initialized a fresh database, ran the migration twice, and bootstrapped `admin` with the generated password file. |
+| Backup and restore | `pg_dump -Fc` and `pg_restore --exit-on-error --single-transaction` restored the synthetic database to a temporary database. Row counts and content digests matched across all ten tables, including 20 accounts and 88 audit events. |
+| OpenAPI and Node tools | Redocly CLI 2.90.0 validated the contract. `node --check` passed on the lab scripts. |
+| Supply chain | `govulncheck` 1.11.0 reported no vulnerabilities in the Go module. Trivy 0.77.0 reported zero findings in hardened image `sha256:6a55e192101c6acd96a6c266c1901869c4b8e40d4da3025df38a813f485ebd43` with the staged database. Generated CycloneDX inventories for the Go module and image in the ignored `.phase2-tools/` folder. |
+| Staged diff and secrets | `git diff --cached --check` passed. Gitleaks 8.30.1 reported no leaks. Verified LF checkout attributes for the database scripts and checksummed migrations. |
+
+### Local baseline
+
+The Windows host used an Intel Core i5-12500T with 12 logical CPUs and PostgreSQL in the Linux Docker VM. The loopback Node client reused TLS connections for the final sample. p95 uses nearest rank. These figures cover the local API workload.
+
+| Operation | Samples | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Login | 4 | 24.89 ms | 28.86 ms |
+| Read active session, six concurrent clients per batch | 30 | 5.68 ms | 20.94 ms |
+| Idempotent attendance, sequential | 30 | 4.85 ms | 6.05 ms |
+
+The warmed API process had a 77.02 MiB working set before the 0.61-second smoke run and 77.16 MiB after it. Its lifetime peak reached 78.02 MiB. Measured API CPU averaged 43.51% of one logical core during that sample. The preceding 0.8-second idle sample recorded 0% at the host timer resolution. Three Argon2id benchmark runs averaged 19.60–23.33 ms per verification, with about 19.0 MiB allocated per operation.
+
+### Open verification
+
+- **NOT RUN** on a physical LAN with WAN disconnected. Follow the test guide to configure a LAN certificate and listener on an isolated bench, then rerun the smoke from a separate client with the WAN uplink removed.
+- The earlier physical tablet, projector and managed-device feasibility gates remain open. Phase 2 is exercised through the versioned HTTPS API. Client integration belongs to the pending app-shell work.
+- The restore rehearsal used synthetic data. Production release still needs institution-controlled encrypted backup storage, retention, license approval and an independent restore rehearsal.

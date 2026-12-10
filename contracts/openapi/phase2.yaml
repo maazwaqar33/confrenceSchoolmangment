@@ -1,0 +1,424 @@
+openapi: 3.0.3
+info:
+  title: Classroom Studio Phase 2 API
+  version: 0.2.0
+  description: Local classroom accounts, membership, device enrollment and sessions over HTTPS.
+servers:
+  - url: https://127.0.0.1:8444
+security:
+  - UserBearer: []
+paths:
+  /healthz:
+    get:
+      operationId: readiness
+      summary: Check database and schema readiness
+      security: []
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ready]}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Sign into a local account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginInput'}
+      responses:
+        '200':
+          description: Eight-hour user session and account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Login'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/auth/me:
+    get:
+      operationId: accountMe
+      summary: Get the signed-in account
+      responses:
+        '200': {$ref: '#/components/responses/Account'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the current user session
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/accounts:
+    get:
+      operationId: listAccounts
+      summary: List active accounts as administrator
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200':
+          description: Up to 50 accounts ordered by ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Account'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createAccount
+      summary: Provision a local account as administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountInput'}
+      responses:
+        '201': {$ref: '#/components/responses/Account'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/accounts/{accountID}:
+    parameters:
+      - $ref: '#/components/parameters/AccountID'
+    delete:
+      operationId: disableAccount
+      summary: Disable a non-administrator account and revoke its user sessions
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms:
+    get:
+      operationId: listClassrooms
+      summary: List classrooms visible to the signed-in account
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200':
+          description: Up to 50 classrooms ordered by ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Classroom'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createClassroom
+      summary: Create a classroom as administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: {type: string, minLength: 1, maxLength: 120}
+      responses:
+        '201':
+          description: Classroom created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Classroom'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/members/{accountID}:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/AccountID'
+    put:
+      operationId: addMember
+      summary: Assign an active account to a classroom as administrator
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeMember
+      summary: Remove a member and revoke their classroom enrollments and devices
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/enrollments:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+    post:
+      operationId: issueEnrollment
+      summary: Issue a single-use code for an assigned student as administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [student_id]
+              additionalProperties: false
+              properties:
+                student_id: {$ref: '#/components/schemas/ID'}
+      responses:
+        '201':
+          description: Code valid for ten minutes. Issuing a new code replaces the previous code.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Enrollment'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/enrollments/{accountID}:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/AccountID'
+    delete:
+      operationId: revokeEnrollment
+      summary: Revoke the current code for a student as administrator
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/enrollments/redeem:
+    post:
+      operationId: redeemEnrollment
+      summary: Enroll a standard-mode device as the student bound to the code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, label]
+              additionalProperties: false
+              properties:
+                code: {type: string, format: password}
+                label: {type: string, minLength: 1, maxLength: 80}
+      responses:
+        '201':
+          description: Device and its bearer credential. The credential expires after 30 days.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, device]
+                properties:
+                  token: {type: string, format: password}
+                  device: {$ref: '#/components/schemas/Device'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/device/me:
+    get:
+      operationId: deviceMe
+      summary: Validate the current device credential and get its assignment
+      security:
+        - DeviceBearer: []
+      responses:
+        '200':
+          description: Device still belongs to an active student in its assigned classroom
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Device'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/devices:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+    get:
+      operationId: listDevices
+      summary: Review classroom device registrations as administrator
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200':
+          description: Up to 50 devices ordered by ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Device'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/devices/{deviceID}:
+    parameters:
+      - name: deviceID
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ID'}
+    delete:
+      operationId: revokeDevice
+      summary: Revoke a device credential as administrator
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/active:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+    get:
+      operationId: activeSession
+      summary: Get the active session as a classroom member or administrator
+      responses:
+        '200': {$ref: '#/components/responses/Session'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: startSession
+      summary: Start a session as the assigned teacher or administrator
+      responses:
+        '200': {$ref: '#/components/responses/Session'}
+        '201': {$ref: '#/components/responses/Session'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    delete:
+      operationId: endSession
+      summary: End the specified session as the assigned teacher or administrator
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/attendance/me:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    put:
+      operationId: joinSession
+      summary: Record a classroom member's attendance in the active session
+      responses:
+        '200':
+          description: Original join time, preserved when attendance is retried
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [session_id, joined_at]
+                properties:
+                  session_id: {$ref: '#/components/schemas/ID'}
+                  joined_at: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    UserBearer:
+      type: http
+      scheme: bearer
+      description: Opaque revocable user credential returned by login.
+    DeviceBearer:
+      type: http
+      scheme: bearer
+      description: Opaque revocable device credential returned by enrollment.
+  parameters:
+    After:
+      name: after
+      in: query
+      description: Pass the last returned ID to get the next page.
+      schema: {$ref: '#/components/schemas/ID'}
+    ClassroomID:
+      name: classroomID
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ID'}
+    AccountID:
+      name: accountID
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ID'}
+    SessionID:
+      name: sessionID
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ID'}
+  responses:
+    Accepted:
+      description: Action completed
+    Error:
+      description: Structured API error. A classroom-scoped resource can return 404 when the caller lacks classroom access.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+    Account:
+      description: Account identity
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Account'}
+    Session:
+      description: Active session
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Session'}
+  schemas:
+    ID:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: Positive signed 64-bit database ID encoded as a decimal string.
+    Role:
+      type: string
+      enum: [admin, teacher, student, display]
+    LoginInput:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username: {type: string, minLength: 3, maxLength: 64}
+        password:
+          type: string
+          format: password
+          minLength: 12
+          description: At most 128 UTF-8 bytes.
+    AccountInput:
+      type: object
+      required: [username, password, role]
+      additionalProperties: false
+      properties:
+        username: {type: string, minLength: 3, maxLength: 64}
+        password:
+          type: string
+          format: password
+          minLength: 12
+          description: At most 128 UTF-8 bytes.
+        role: {$ref: '#/components/schemas/Role'}
+    Account:
+      type: object
+      required: [id, username, role]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        username: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+    Login:
+      type: object
+      required: [token, expires_at, account]
+      properties:
+        token: {type: string, format: password}
+        expires_at: {type: string, format: date-time}
+        account: {$ref: '#/components/schemas/Account'}
+    Classroom:
+      type: object
+      required: [id, name]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {type: string}
+    Enrollment:
+      type: object
+      required: [code, expires_at]
+      properties:
+        code: {type: string, format: password}
+        expires_at: {type: string, format: date-time}
+    Device:
+      type: object
+      required: [id, classroom_id, student_id, label, mode, expires_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        classroom_id: {$ref: '#/components/schemas/ID'}
+        student_id: {$ref: '#/components/schemas/ID'}
+        label: {type: string}
+        mode: {type: string, enum: [standard]}
+        expires_at: {type: string, format: date-time}
+        revoked_at: {type: string, format: date-time}
+    Session:
+      type: object
+      required: [id, classroom_id, started_by, started_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        classroom_id: {$ref: '#/components/schemas/ID'}
+        started_by: {$ref: '#/components/schemas/ID'}
+        started_at: {type: string, format: date-time}
