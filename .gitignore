@@ -1,0 +1,7 @@
+.phase0-tools/
+**/.gradle/
+**/build/
+**/local.properties
+**/lab-state/
+*.jks
+*.p12

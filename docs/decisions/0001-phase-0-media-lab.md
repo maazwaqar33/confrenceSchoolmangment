@@ -1,0 +1,9 @@
+# Run a single-node LiveKit feasibility lab
+
+Status: accepted for the Phase 0 lab. Production topology and dependency pins await review.
+
+The architecture depends on native Android screen projection, browser receive, and authorization over a private LAN. The first lab uses one LiveKit SFU and one Nginx TLS termination point. Nginx exposes the RTC signaling routes and returns 404 for the LiveKit administration API. Media uses the configured direct ICE ports, with a local UDP STUN/TURN endpoint. The deployment defaults to loopback and uses synthetic participants, fresh credentials and a disposable CA. The Android debug build trusts that CA along with the platform defaults. A production enrollment flow will need an institution-specific trust and renewal strategy.
+
+Node's standard library drives the TLS and authorization assertions. The published LiveKit CLI drives synthetic load. This keeps the lab independent of a production identity service, a database, a frontend framework, and paid runtime services. The load runner and SFU can share a Docker network for repeatability. That setup omits real tablet decoding, Wi-Fi airtime and hardware thermals.
+
+The Phase 0 Android probe uses LiveKit's MediaProjection integration and a user-initiated Android consent dialog. It requests no camera or microphone permissions at runtime. The pinned LiveKit Android SDK resolves its AudioSwitch fork through Maven's JitPack service. Resolution is scoped to that module. Offline staging and the WebRTC, AudioSwitch and other transitive notices remain explicit review items. [LiveKit Android SDK](https://github.com/livekit/client-sdk-android/tree/v2.32.0) · [LiveKit configuration](https://github.com/livekit/livekit/blob/v1.14.0/config-sample.yaml) · [Android MediaProjection](https://developer.android.com/media/grow/media-projection)

@@ -1,0 +1,24 @@
+name: classroom-studio-phase0
+
+services:
+  livekit:
+    image: livekit/livekit-server:v1.14.0@sha256:b0d5e14b41154c43a4b0128f58f82be2aa2ed1eaddbc4bb9aec2913b4fc23df2
+    pull_policy: never
+    command: [--config, /lab/livekit.yaml]
+    volumes:
+      - ./lab-state/livekit.yaml:/lab/livekit.yaml:ro
+    ports:
+      - "${PHASE0_BIND_IP:-127.0.0.1}:7881:7881/tcp"
+      - "${PHASE0_BIND_IP:-127.0.0.1}:7882:7882/udp"
+      - "${PHASE0_BIND_IP:-127.0.0.1}:3478:3478/udp"
+  gateway:
+    image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
+    pull_policy: never
+    depends_on:
+      - livekit
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./lab-state/gateway.crt:/lab/gateway.crt:ro
+      - ./lab-state/gateway.key:/lab/gateway.key:ro
+    ports:
+      - "${PHASE0_BIND_IP:-127.0.0.1}:8443:8443/tcp"
