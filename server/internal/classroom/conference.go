@@ -25,6 +25,7 @@ type Conference struct {
 	key           string
 	secret        []byte
 	projectionLab bool
+	control       *roomControl
 }
 
 type ConferenceJoin struct {
@@ -71,18 +72,26 @@ type videoGrant struct {
 }
 
 func (c *Conference) issue(classroomID, sessionID, accountID int64, purpose string, grant videoGrant, now time.Time) (ConferenceJoin, error) {
-	grant.Room = c.identifier(fmt.Sprintf("classroom-%s-room-v1:%d:%d", purpose, classroomID, sessionID))
+	grant.Room = c.roomName(classroomID, sessionID, purpose)
 	grant.RoomJoin = true
 	identity := c.identifier(fmt.Sprintf("classroom-%s-participant-v1:%d:%d:%d", purpose, classroomID, sessionID, accountID))
+	return c.sign(identity, grant, now)
+}
+
+func (c *Conference) roomName(classroomID, sessionID int64, purpose string) string {
+	return c.identifier(fmt.Sprintf("classroom-%s-room-v1:%d:%d", purpose, classroomID, sessionID))
+}
+
+func (c *Conference) sign(identity string, grant any, now time.Time) (ConferenceJoin, error) {
 	expires := now.UTC().Truncate(time.Second).Add(conferenceTokenLifetime)
 
 	// LiveKit treats omitted publish and data permissions as allowed.
 	claims := struct {
-		Issuer    string     `json:"iss"`
-		Subject   string     `json:"sub"`
-		NotBefore int64      `json:"nbf"`
-		Expires   int64      `json:"exp"`
-		Video     videoGrant `json:"video"`
+		Issuer    string `json:"iss"`
+		Subject   string `json:"sub"`
+		NotBefore int64  `json:"nbf"`
+		Expires   int64  `json:"exp"`
+		Video     any    `json:"video"`
 	}{
 		Issuer: c.key, Subject: identity, NotBefore: now.Add(-5 * time.Second).Unix(), Expires: expires.Unix(), Video: grant,
 	}
@@ -135,6 +144,9 @@ func (a *api) conferenceJoin(w http.ResponseWriter, r *http.Request, actor Accou
 	if a.conference == nil {
 		return errBusy
 	}
+	if err := a.conference.ensureRoom(r.Context(), classroomID, sessionID, "conference"); err != nil {
+		return err
+	}
 	grant := videoGrant{CanSubscribe: true, CanPublish: true, CanPublishSources: []string{"camera", "microphone"}}
 	join, err := a.conference.issue(classroomID, sessionID, actor.ID, "conference", grant, time.Now())
 	if err != nil {
@@ -178,5 +190,8 @@ func (a *api) projectionJoin(w http.ResponseWriter, r *http.Request, actor Accou
 		join, err = a.conference.issue(classroomID, sessionID, actor.ID, "projection", grant, time.Now())
 		return err
 	})
+	if err == nil {
+		err = a.conference.ensureRoom(ctx, classroomID, sessionID, "projection")
+	}
 	return reply(w, http.StatusOK, join, err)
 }

@@ -10,6 +10,8 @@ plugins {
 val labCa = layout.projectDirectory.file("../media/lab-state/ca.crt")
 val documentCa = providers.environmentVariable("PHASE5_API_CA_FILE")
     .map { file(it) }.orElse(labCa.asFile)
+val liveKitCa = providers.environmentVariable("PHASE6_LIVEKIT_CA_FILE")
+    .map { file(it) }.orElse(labCa.asFile)
 val labResources = layout.buildDirectory.dir("generated/labResources")
 val stageLabCa by tasks.registering(Sync::class) {
     from(labCa) {
@@ -19,6 +21,10 @@ val stageLabCa by tasks.registering(Sync::class) {
     from(documentCa) {
         into("raw")
         rename { "phase5_api_ca.crt" }
+    }
+    from(liveKitCa) {
+        into("raw")
+        rename { "phase6_livekit_ca.crt" }
     }
     into(labResources)
 }

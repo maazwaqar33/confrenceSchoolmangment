@@ -1,6 +1,6 @@
 # Project checklist
 
-Check a gate after its evidence is linked in [Progress](PROGRESS.md). The [architecture roadmap](ARCHITECTURE.md#9-phased-roadmap) defines the approval order and performance targets.
+Check a gate after its evidence is linked in [Progress](PROGRESS.md). Use the [team testing checklist](TESTING-CHECKLIST.md) to assign cases and record results. The [architecture roadmap](ARCHITECTURE.md#9-phased-roadmap) defines the approval order and performance targets.
 
 ## Phase 0 — Feasibility
 
@@ -38,7 +38,8 @@ Check a gate after its evidence is linked in [Progress](PROGRESS.md). The [archi
 - [x] **6 Device status foundation** — Record foreground check-ins and audit the assigned teacher’s active-session roster. Verify authorization, session rollover and 30 synthetic devices. [Phase 6 guide](PHASE-6.md)
 - [x] **6 Thumbnail API and teacher grid** — Verify active-roster authorization, bounded previews, audited teacher access and 30 synthetic uploads. [Phase 6 lab](PHASE-6.md#share-classroom-thumbnails)
 - [x] **6 Android thumbnail capture** — Verify system consent denial and grant, visible sharing, end-to-end teacher preview and class-end projection cleanup on the emulator. [Progress](PROGRESS.md)
-- [ ] **6 Selected live viewing** — Implement the selected LiveKit view with separate consent. Verify active revocation, class-end cleanup and expired reconnect rejection.
+- [x] **6 Selected live-view implementation** — Verify Android screen-video publication, class-end capture release, native LiveKit connection eviction and rejection of rejoin with an issued credential. [Progress](PROGRESS.md)
+- [ ] **6 Teacher playback validation** — Verify decoded video and cleanup in a teacher browser that trusts the local media CA. Record the team’s results for M-04. [Testing checklist](TESTING-CHECKLIST.md#manual-classroom-cases)
 - [ ] **6 Monitoring release gate** — Measure resource use and reliability on 30 physical devices on an isolated classroom LAN.
 - [ ] **7 Whiteboard** — Synchronize strokes and snapshots, recover on reconnect and persist work.
 - [ ] **8 Quizzes** — Verify timed delivery, duplicate submissions, reconnect and marking.

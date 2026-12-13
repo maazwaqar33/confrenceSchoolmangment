@@ -7,6 +7,15 @@ media=$(cd -- "$(dirname -- "$0")/../../feasibility/media" && pwd)
 nginx=${NGINX_BIN:-nginx}
 livekit=${LIVEKIT_BIN:-livekit-server}
 [[ -f "$state/livekit.yaml" && -f "$state/gateway.crt" && -f "$state/gateway.key" ]]
+livekit_config="$state/livekit.yaml"
+if [[ ${PHASE6_EXPLICIT_ROOMS:-0} == 1 ]]; then
+    if grep -Eq '^room:' "$livekit_config"; then
+        echo 'Set room.auto_create to false in the existing LiveKit configuration and omit PHASE6_EXPLICIT_ROOMS.' >&2
+        exit 2
+    fi
+    { cat "$livekit_config"; printf '\nroom:\n  auto_create: false\n'; } > "$state/livekit-explicit-rooms.yaml"
+    livekit_config="$state/livekit-explicit-rooms.yaml"
+fi
 
 {
     printf 'worker_processes 1;\npid nginx.pid;\nerror_log stderr crit;\nevents {}\nhttp {\n'
@@ -28,7 +37,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-"$livekit" --bind 127.0.0.1 --config "$state/livekit.yaml" &
+"$livekit" --bind 127.0.0.1 --config "$livekit_config" &
 children+=("$!")
 "$nginx" -p "$state/" -c "$state/nginx-native.conf" -g 'daemon off;' &
 children+=("$!")

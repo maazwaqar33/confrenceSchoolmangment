@@ -59,6 +59,8 @@ The document repository serves immutable PDF versions through authorized HTTPS b
 
 Consented Android monitoring thumbnails use bounded HTTPS previews with short retention in API memory. The assigned teacher opts in to view previews in the active session. See the [Phase 6 guide](PHASE-6.md#share-classroom-thumbnails).
 
+A selected live view uses one server-created LiveKit room for the enrolled device and requesting teacher. The device publishes screen video only after fresh Android consent. Short application leases and server room removal limit the view to the authorized class. [Selected-room decision](decisions/0009-selected-live-view.md)
+
 ## 4. Android compatibility and management
 Proposed minSdk 29 (Android 10); verify dependency support before committing. Test API 29, 30, 31/32, 33, 34, 35, 36 and latest stable release (verify current SDK). Use latest validated stable compile/target SDK. Recommend security-supported Android 14+ for production subject to OEM update status; older OS compatibility is not a security approval.
 

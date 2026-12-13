@@ -8,12 +8,13 @@ import (
 )
 
 type DevicePresence struct {
-	DeviceID   int64      `json:"device_id,string"`
-	StudentID  int64      `json:"student_id,string"`
-	Label      string     `json:"label"`
-	Status     string     `json:"status"`
-	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
-	Thumbnail  []byte     `json:"thumbnail_jpeg,omitempty"`
+	DeviceID          int64      `json:"device_id,string"`
+	StudentID         int64      `json:"student_id,string"`
+	Label             string     `json:"label"`
+	Status            string     `json:"status"`
+	LastSeenAt        *time.Time `json:"last_seen_at,omitempty"`
+	Thumbnail         []byte     `json:"thumbnail_jpeg,omitempty"`
+	LiveViewAvailable bool       `json:"live_view_available,omitempty"`
 }
 
 func (s *Store) heartbeat(ctx context.Context, digest []byte) error {
@@ -106,9 +107,12 @@ func (a *api) devicePresence(w http.ResponseWriter, r *http.Request, actor Accou
 		}
 		return audit(ctx, tx, actor.ID, action, sessionID, classroomID)
 	})
-	if err == nil && includePreviews {
+	if err == nil {
 		for index := range devices {
-			devices[index].Thumbnail = a.thumbnails.get(devices[index].DeviceID, sessionID)
+			devices[index].LiveViewAvailable = a.live != nil
+			if includePreviews {
+				devices[index].Thumbnail = a.thumbnails.get(devices[index].DeviceID, sessionID)
+			}
 		}
 	}
 	return reply(w, http.StatusOK, devices, err)

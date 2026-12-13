@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Classroom Studio API
-  version: 0.6.1
+  version: 0.6.2
   description: Local classroom accounts, membership, device enrollment, sessions, presence, media and documents over HTTPS and WSS.
 servers:
   - url: https://127.0.0.1:8444
@@ -269,6 +269,84 @@ paths:
       responses:
         '204': {$ref: '#/components/responses/Accepted'}
         default: {$ref: '#/components/responses/Error'}
+  /api/v1/device/live-view:
+    get:
+      operationId: requestedLiveView
+      summary: Check whether the assigned teacher requested this enrolled device's screen
+      security:
+        - DeviceBearer: []
+      responses:
+        '200':
+          description: Current request identifier. The student must give fresh capture consent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {$ref: '#/components/schemas/LiveViewID'}
+        '204': {description: No active request for this device}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: acceptLiveView
+      summary: Accept the request after local Android screen-capture consent
+      security:
+        - DeviceBearer: []
+      parameters:
+        - $ref: '#/components/parameters/LiveView'
+      responses:
+        '200': {$ref: '#/components/responses/LiveViewCredential'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: renewPublishingLiveView
+      summary: Renew the enrolled device's publishing lease
+      security:
+        - DeviceBearer: []
+      parameters:
+        - $ref: '#/components/parameters/LiveView'
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: stopPublishingLiveView
+      summary: Decline or stop the selected live view
+      security:
+        - DeviceBearer: []
+      parameters:
+        - $ref: '#/components/parameters/LiveView'
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/live-view/{deviceID}:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+      - name: deviceID
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ID'}
+    post:
+      operationId: requestLiveView
+      summary: Request a live view of one enrolled device as the assigned teacher
+      responses:
+        '201': {$ref: '#/components/responses/LiveViewCredential'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: renewWatchingLiveView
+      summary: Renew the requesting teacher's current viewing lease
+      parameters:
+        - $ref: '#/components/parameters/LiveView'
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: stopWatchingLiveView
+      summary: Close the requesting teacher's selected live room
+      parameters:
+        - $ref: '#/components/parameters/LiveView'
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
   /api/v1/classrooms/{classroomID}/sessions/{sessionID}/device-presence:
     parameters:
       - $ref: '#/components/parameters/ClassroomID'
@@ -523,6 +601,11 @@ components:
       scheme: bearer
       description: Opaque revocable device credential returned by enrollment.
   parameters:
+    LiveView:
+      name: X-Live-View
+      in: header
+      required: true
+      schema: {$ref: '#/components/schemas/LiveViewID'}
     ThumbnailLease:
       name: X-Preview-Lease
       in: header
@@ -550,6 +633,18 @@ components:
       required: true
       schema: {$ref: '#/components/schemas/ID'}
   responses:
+    LiveViewCredential:
+      description: One-minute credential scoped to a single LiveKit room and the permitted participant role.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, server_url, token, expires_at]
+            properties:
+              id: {$ref: '#/components/schemas/LiveViewID'}
+              server_url: {type: string, format: uri}
+              token: {type: string, format: password}
+              expires_at: {type: string, format: date-time}
     DocumentVersion:
       description: Stored document metadata. A retry of the same upload returns the original version.
       content:
@@ -604,6 +699,9 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Session'}
   schemas:
+    LiveViewID:
+      type: string
+      pattern: '^monitoring-[A-Za-z0-9_-]{43}$'
     DevicePresence:
       type: object
       required: [device_id, student_id, label, status]
@@ -623,6 +721,9 @@ components:
           type: string
           format: byte
           description: Base64 JPEG of a consented live preview. Present only when previews were requested and an unexpired preview exists.
+        live_view_available:
+          type: boolean
+          description: The native API has enabled explicit LiveKit room control.
     DocumentVersion:
       type: object
       required: [id, name, version, size, sha256, created_at]

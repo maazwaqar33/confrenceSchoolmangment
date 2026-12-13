@@ -81,6 +81,7 @@ class ProbeActivity : ComponentActivity() {
         var capturePending by remember { mutableStateOf(false) }
         var message by remember { mutableStateOf<String?>(null) }
         val thumbnailStatus by ClassroomThumbnailService.status.collectAsState()
+        val selectedSharing by LiveViewActivity.sharing.collectAsState()
 
         fun hasScreenGrant(): Boolean = room.localParticipant.permissions?.let { permissions ->
             permissions.canPublish && (permissions.canPublishSources.isEmpty() ||
@@ -121,7 +122,8 @@ class ProbeActivity : ComponentActivity() {
                     try {
                         sharing = room.localParticipant.setScreenShareEnabled(
                             true,
-                            ScreenCaptureParams(data, onStop = { scope.launch { sharing = false } }),
+                            ScreenCaptureParams(data, notificationId = LIVE_SCREEN_NOTIFICATION_ID,
+                                notification = liveCaptureNotification(), onStop = { scope.launch { sharing = false } }),
                         )
                         if (!sharing) message = "Screen sharing could not start."
                     } catch (error: CancellationException) {
@@ -158,8 +160,12 @@ class ProbeActivity : ComponentActivity() {
                 }) {
                     Text("Device status lab")
                 }
+                Button(enabled = connection == Connection.Offline, onClick = {
+                    startActivity(Intent(this@ProbeActivity, LiveViewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text("Live view lab") }
                 Text(
-                    "${connection.label} · ${if (sharing) "Sharing screen" else "Screen sharing off"}",
+                    if (selectedSharing) "Sharing your live screen with the assigned teacher."
+                    else "${connection.label} · ${if (sharing) "Sharing screen" else "Screen sharing off"}",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 OutlinedTextField(
@@ -180,7 +186,7 @@ class ProbeActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (connection == Connection.Offline || connection == Connection.Connecting) {
-                    Button(enabled = connection == Connection.Offline && token.isNotBlank(), onClick = {
+                    Button(enabled = !selectedSharing && connection == Connection.Offline && token.isNotBlank(), onClick = {
                         val url = endpoint.trim()
                         if (!url.startsWith("wss://")) {
                             message = "Enter a secure local address starting with wss://."
@@ -211,7 +217,7 @@ class ProbeActivity : ComponentActivity() {
                     }) { Text("Leave room") }
                 }
                 Button(
-                    enabled = !capturePending && (sharing || (connection == Connection.Connected && hasScreenGrant())),
+                    enabled = !selectedSharing && !capturePending && (sharing || (connection == Connection.Connected && hasScreenGrant())),
                     onClick = {
                         capturePending = true
                         message = null

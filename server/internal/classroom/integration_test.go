@@ -97,6 +97,11 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	defer store.Close()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	media := &Conference{url: "wss://conference.test", key: "integration", secret: make([]byte, 32), projectionLab: true}
+	roomService := testRoomService(t, false)
+	defer roomService.Close()
+	if err := media.EnableRoomControl(ctx, roomService.URL); err != nil {
+		t.Fatal(err)
+	}
 	documents, err := OpenDocuments(filepath.Join(t.TempDir(), "private-files"))
 	if err != nil {
 		t.Fatal(err)
@@ -367,6 +372,8 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	call("GET", root+"/devices", student.Token, nil, 403, nil)
 	devicePath := fmt.Sprintf("%s/devices/%d", v1, device.Device.ID)
 	call("DELETE", devicePath, student.Token, nil, 403, nil)
+	testLiveViewEndpoints(t, client, roomService, classA.ID, next.ID, device.Device.ID,
+		teacher.Token, accounts["teacher-b"].Token, student.Token, device.Token, admin.Token)
 	call("DELETE", devicePath, admin.Token, nil, 204, nil)
 	call("DELETE", devicePath, admin.Token, nil, 204, nil)
 	call("GET", deviceMe, device.Token, nil, 401, nil)

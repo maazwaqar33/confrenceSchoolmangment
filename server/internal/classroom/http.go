@@ -1,6 +1,7 @@
 package classroom
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,7 @@ type api struct {
 	conference *Conference
 	documents  *Documents
 	thumbnails thumbnails
+	live       *liveViews
 	dummy      string
 	hashSlots  chan struct{}
 	logins     loginBudget
@@ -43,6 +45,9 @@ type userEndpoint func(http.ResponseWriter, *http.Request, Account) error
 func NewHandler(store *Store, logger *slog.Logger, conference *Conference, documents *Documents) http.Handler {
 	value, _ := newCredential(userPrefix)
 	a := &api{store: store, logger: logger, conference: conference, documents: documents, dummy: hashPassword(value), hashSlots: make(chan struct{}, 4)}
+	if conference != nil && conference.control != nil {
+		a.live = &liveViews{control: conference.control}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", a.wrap(a.health))
 	mux.HandleFunc("POST /api/v1/auth/login", a.wrap(a.login))
@@ -63,6 +68,12 @@ func NewHandler(store *Store, logger *slog.Logger, conference *Conference, docum
 	mux.HandleFunc("POST /api/v1/device/thumbnail", a.wrap(a.deviceThumbnail))
 	mux.HandleFunc("PUT /api/v1/device/thumbnail", a.wrap(a.deviceThumbnail))
 	mux.HandleFunc("DELETE /api/v1/device/thumbnail", a.wrap(a.deviceThumbnail))
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete} {
+		mux.HandleFunc(method+" /api/v1/device/live-view", a.wrap(a.deviceLiveView))
+	}
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		mux.HandleFunc(method+" /api/v1/classrooms/{classroomID}/sessions/{sessionID}/live-view/{deviceID}", a.user(Teacher, a.teacherLiveView))
+	}
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/devices", a.user(Admin, a.devices))
 	mux.HandleFunc("DELETE /api/v1/devices/{deviceID}", a.user(Admin, a.revokeDevice))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/active", a.user("", a.activeSession))
@@ -309,7 +320,11 @@ func (a *api) me(w http.ResponseWriter, _ *http.Request, actor Account) error {
 
 func (a *api) logout(w http.ResponseWriter, r *http.Request, _ Account) error {
 	digest, _ := bearer(r, userPrefix)
-	return reply(w, 204, nil, a.store.logout(r.Context(), digest))
+	err := a.store.logout(r.Context(), digest)
+	if err == nil && a.live != nil {
+		a.live.revoke(func(view *liveView) bool { return bytes.Equal(digest, view.teacherDigest) })
+	}
+	return reply(w, 204, nil, err)
 }
 
 func (a *api) accounts(w http.ResponseWriter, r *http.Request, _ Account) error {
@@ -348,7 +363,11 @@ func (a *api) disableAccount(w http.ResponseWriter, r *http.Request, actor Accou
 	if err != nil {
 		return err
 	}
-	return reply(w, 204, nil, a.store.disableAccount(r.Context(), actor.ID, id))
+	err = a.store.disableAccount(r.Context(), actor.ID, id)
+	if err == nil && a.live != nil {
+		a.live.revoke(func(view *liveView) bool { return view.student == id || view.teacher.ID == id })
+	}
+	return reply(w, 204, nil, err)
 }
 
 func (a *api) classrooms(w http.ResponseWriter, r *http.Request, actor Account) error {
@@ -388,7 +407,13 @@ func (a *api) removeMember(w http.ResponseWriter, r *http.Request, actor Account
 	if err != nil {
 		return err
 	}
-	return reply(w, 204, nil, a.store.removeMember(r.Context(), actor.ID, classroomID, id))
+	err = a.store.removeMember(r.Context(), actor.ID, classroomID, id)
+	if err == nil && a.live != nil {
+		a.live.revoke(func(view *liveView) bool {
+			return view.classroom == classroomID && (view.student == id || view.teacher.ID == id)
+		})
+	}
+	return reply(w, 204, nil, err)
 }
 
 func (a *api) issueEnrollment(w http.ResponseWriter, r *http.Request, actor Account) error {
@@ -463,6 +488,9 @@ func (a *api) revokeDevice(w http.ResponseWriter, r *http.Request, actor Account
 	err = a.store.revokeDevice(r.Context(), actor.ID, id)
 	if err == nil {
 		a.thumbnails.stop(id, nil)
+		if a.live != nil {
+			a.live.revoke(func(view *liveView) bool { return view.device == id })
+		}
 	}
 	return reply(w, 204, nil, err)
 }
@@ -496,6 +524,9 @@ func (a *api) endSession(w http.ResponseWriter, r *http.Request, actor Account) 
 	err = a.store.endSession(r.Context(), actor.ID, classroomID, id)
 	if err == nil {
 		a.thumbnails.end(id)
+		if a.live != nil {
+			a.live.revoke(func(view *liveView) bool { return view.session == id })
+		}
 		if a.documents != nil {
 			a.documents.notify(documentSession{classroomID, id})
 		}

@@ -56,6 +56,19 @@ Set `PHASE6_SAMPLE_THUMBNAIL_FILE` to a synthetic 320×180 JPEG up to 15 KiB to 
 
 Run `npm test` in `apps/teacher-web` with Playwright’s Chromium staged, or set `TEACHER_BROWSER_PATH` to a locally installed Chrome binary. The Android build, lint and Compose checks run with `assembleDebug lintDebug testDebugUnitTest connectedDebugAndroidTest`. Re-run with the oldest supported Android version and an institution tablet before release. Use the [progress log](PROGRESS.md) for the tested environments and results.
 
+## Request a selected live view
+
+Use the same native LiveKit SFU with explicit room creation. For the disposable lab, export `PHASE6_EXPLICIT_ROOMS=1` before running `deployment/native-linux/media-lab.sh`. On a managed native installation, set `room.auto_create: false` in the LiveKit configuration. Keep the SFU room-service listener on loopback. Point `CLASSROOM_LIVEKIT_CONTROL_URL` at that listener, for example `http://127.0.0.1:17880`, and set the existing `CLASSROOM_LIVEKIT_URL` and `CLASSROOM_LIVEKIT_CREDENTIALS_FILE` for the API. Restart the API after LiveKit is ready. The API verifies that the SFU rejects a join to a missing room before enabling this mode. [Room-control decision](decisions/0009-selected-live-view.md)
+
+When the debug Android build uses a different CA for media, set `PHASE6_LIVEKIT_CA_FILE` to the public media CA certificate and `PHASE5_API_CA_FILE` to the public API CA certificate. The browser must trust the media CA as well. For the emulator loopback lab, verify the host can reach the API, WSS and TCP ICE listeners before forwarding those ports with ADB Reverse. With WSL, check the ICE port separately from WSS. Use a routable ICE address on physical tablets and matching certificate names on the API and media origins.
+
+1. From the Android main lab screen, open **Live view lab**. Enter the API origin and the enrolled device credential, then select **Wait for teacher request**.
+2. On the teacher’s active device roster, select the device thumbnail or **Request live view**. Only one selected view can run in the classroom session.
+3. On Android, select **Review screen sharing** and review the system consent dialog. The teacher sees one screen-video track after consent. Use a synthetic window for testing.
+4. Select **Stop live screen sharing**, close the teacher view, revoke the device or end the class. Check that capture and the teacher view stop. A new selection requires new consent.
+
+Run `node deployment/phase6/live-view-smoke.mjs` against the disposable lab after seeding a **fresh** `PHASE6_CLIENT_FIXTURE` with `deployment/phase6/smoke.mjs`. Point `NODE_EXTRA_CA_CERTS` at a private PEM file containing both lab CAs. This test uses real LiveKit signaling sockets, closes the synthetic class and verifies that the previously issued credentials cannot rejoin the deleted room. On a separate fresh fixture set `PHASE6_LIVE_REVOKE=1` to revoke the test enrollment while both sockets are connected.
+
 ## Remaining Phase 6 gates
 
-The selected LiveKit view needs a fresh screen-capture grant, a room scoped to the selected device and assigned teacher, removal of active access after class end or revocation, and a server-side check on reconnect. Exercise those cases against the native SFU. For the release gate, repeat the monitoring workflow on 30 enrolled physical tablets with the classroom WAN disconnected. Record visible capture and teardown, sustained CPU, RAM, Wi-Fi traffic, battery and temperature, and the thumbnail refresh and selected-view latency distributions. [Architecture targets](ARCHITECTURE.md#10-initial-performance-acceptance-targets)
+For the release gate, repeat the monitoring workflow on 30 enrolled physical tablets with the classroom WAN disconnected. Record visible capture and teardown, sustained CPU, RAM, Wi-Fi traffic, battery and temperature, and the thumbnail refresh and selected-view latency distributions. Use the [team testing checklist](TESTING-CHECKLIST.md) to assign the checks and record device profiles, results and evidence. [Architecture targets](ARCHITECTURE.md#10-initial-performance-acceptance-targets)

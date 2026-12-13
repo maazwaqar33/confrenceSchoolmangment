@@ -99,6 +99,10 @@ button.secondary { background: #dbeafe; color: #172554; }
 }
 .preview-grid .check-in { justify-items: start; }
 .preview-grid .thumbnail { width: 100%; max-width: none; }
+.preview-select { display: block; width: 100%; padding: 0; background: transparent; }
+.live-view { margin-bottom: 18px; }
+.live-view video { display: block; width: 100%; max-height: 65vh; margin-bottom: 12px; background: #0f172a; }
+.live-view video[hidden] { display: none; }
 .preview-empty {
     display: grid;
     place-items: center;

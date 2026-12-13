@@ -89,6 +89,9 @@ func serve(ctx context.Context, logger *slog.Logger, store *classroom.Store) err
 	if err != nil {
 		return err
 	}
+	if err := conference.EnableRoomControl(ctx, os.Getenv("CLASSROOM_LIVEKIT_CONTROL_URL")); err != nil {
+		return err
+	}
 	documents, err := classroom.OpenDocuments(os.Getenv("CLASSROOM_DOCUMENT_DIR"))
 	if err != nil {
 		return err

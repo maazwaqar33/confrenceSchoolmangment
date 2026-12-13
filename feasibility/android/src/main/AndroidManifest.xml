@@ -8,6 +8,8 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".DocumentsActivity" android:exported="false" />
         <activity android:name=".DeviceStatusActivity" android:exported="false" />
+        <activity android:name=".LiveViewActivity" android:exported="false"
+            android:label="Teacher live view" android:taskAffinity="org.classroomstudio.feasibility.liveview" />
         <service android:name=".ClassroomThumbnailService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />
         <service android:name=".PdfPageService" android:exported="false" android:isolatedProcess="true" />

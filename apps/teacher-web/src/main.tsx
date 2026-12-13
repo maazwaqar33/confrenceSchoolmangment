@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { SelectedLiveView } from './SelectedLiveView';
 import './styles.css';
 
 type Presence = 'online' | 'offline' | 'unseen';
@@ -10,6 +11,7 @@ type Device = {
     status: Presence;
     last_seen_at?: string;
     thumbnail_jpeg?: string;
+    live_view_available?: boolean;
 };
 type Credentials = { classroom: string; token: string };
 type PageLocation = { session: string; after?: string };
@@ -44,8 +46,10 @@ function App() {
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [previews, setPreviews] = useState(false);
+    const [liveView, setLiveView] = useState<{ path: string; token: string; label: string } | null>(null);
     const credentials = useRef<Credentials | null>(null);
     const request = useRef<AbortController | null>(null);
+    const liveTrigger = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => () => {
         request.current?.abort();
@@ -59,6 +63,7 @@ function App() {
         credentials.current = null;
         setSnapshot(null);
         setPreviews(false);
+        setLiveView(null);
         setToken('');
         setMessage('');
         setBusy(false);
@@ -89,6 +94,7 @@ function App() {
             // Drop a previous snapshot immediately if access might have changed.
             setSnapshot(null);
             setPreviews(false);
+            setLiveView(null);
             credentials.current = null;
             setMessage(controller.signal.reason === 'timeout'
                 ? 'The server took too long to respond.'
@@ -110,6 +116,7 @@ function App() {
             request.current = null;
             setBusy(false);
             setPreviews(false);
+            setLiveView(null);
             setSnapshot(current => current && {
                 ...current, roster: current.roster.map(device => ({ ...device, thumbnail_jpeg: undefined })),
             });
@@ -146,6 +153,18 @@ function App() {
     const online = snapshot?.roster.filter(device => device.status === 'online').length ?? 0;
     const sharing = previews ? snapshot?.roster.filter(device => device.thumbnail_jpeg).length ?? 0 : 0;
     const connected = busy || snapshot !== null;
+    function requestLiveView(device: Device, trigger: HTMLButtonElement) {
+        const current = credentials.current;
+        if (!current || !snapshot) return;
+        liveTrigger.current = trigger;
+        setLiveView({ label: device.label, token: current.token,
+            path: `/api/v1/classrooms/${current.classroom}/sessions/${snapshot.session}/live-view/${device.device_id}` });
+    }
+
+    function closeLiveView() {
+        setLiveView(null);
+        window.requestAnimationFrame(() => liveTrigger.current?.focus());
+    }
 
     return (
         <>
@@ -184,6 +203,7 @@ function App() {
                     </div>
                 )}
                 {busy && <p role="status">Loading device status</p>}
+                {liveView && <SelectedLiveView selection={liveView} close={closeLiveView} />}
                 {snapshot && (
                     <section className="panel roster" aria-label="Enrolled classroom devices">
                         <h2>Enrolled devices</h2>
@@ -197,7 +217,13 @@ function App() {
                                             <strong>{device.label}</strong>
                                             <div className="muted">Student {device.student_id}</div>
                                             {previews && (device.thumbnail_jpeg ? (
-                                                <img className="thumbnail" src={`data:image/jpeg;base64,${device.thumbnail_jpeg}`}
+                                                device.live_view_available ? (
+                                                    <button className="preview-select" disabled={liveView !== null}
+                                                        aria-label={`Request live view of ${device.label}`} onClick={event => requestLiveView(device, event.currentTarget)}>
+                                                        <img className="thumbnail" src={`data:image/jpeg;base64,${device.thumbnail_jpeg}`}
+                                                            width={320} height={180} alt={`Shared screen preview from ${device.label}`} />
+                                                    </button>
+                                                ) : <img className="thumbnail" src={`data:image/jpeg;base64,${device.thumbnail_jpeg}`}
                                                     width={320} height={180} alt={`Shared screen preview from ${device.label}`} />
                                             ) : <div className="preview-empty muted">No preview shared</div>)}
                                         </div>
@@ -209,6 +235,12 @@ function App() {
                                                 <time dateTime={device.last_seen_at}>
                                                     Last check-in {new Date(device.last_seen_at).toLocaleTimeString()}
                                                 </time>
+                                            )}
+                                            {device.live_view_available && (!previews || !device.thumbnail_jpeg) && (
+                                                <button className="secondary" disabled={liveView !== null}
+                                                    aria-label={`Request live view of ${device.label}`} onClick={event => requestLiveView(device, event.currentTarget)}>
+                                                    Request live view
+                                                </button>
                                             )}
                                         </div>
                                     </li>

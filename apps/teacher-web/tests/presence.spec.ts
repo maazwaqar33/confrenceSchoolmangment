@@ -110,3 +110,32 @@ test('only requests thumbnails when enabled and removes them when the class ends
     await expect(page.getByRole('alert')).toContainText('no active session', { timeout: 8_000 });
     await expect(preview).toBeHidden();
 });
+
+test('requests a selected device and closes the selection after an invalid media response', async ({ page }, info) => {
+    const root = '/api/v1/classrooms/20/sessions';
+    await page.route(`**${root}/active`, route => route.fulfill({ json: { id: '52' } }));
+    await page.route(`**${root}/52/device-presence`, route => route.fulfill({
+        json: [{ device_id: '6', student_id: '11', label: 'Lab tablet', status: 'online', live_view_available: true }],
+    }));
+    let released = false;
+    await page.route(`**${root}/52/live-view/6`, route => {
+        if (route.request().method() === 'DELETE') {
+            released = route.request().headers()['x-live-view'] === 'test-selected-room';
+            return route.fulfill({ status: 204 });
+        }
+        expect(route.request().method()).toBe('POST');
+        return route.fulfill({ json: { id: 'test-selected-room', server_url: 'ws://untrusted.invalid', token: 'synthetic-room-token' } });
+    });
+    await page.goto('/');
+    await page.getByLabel('Classroom ID').fill('20');
+    await page.getByLabel('Teacher access token').fill('synthetic-teacher-fixture');
+    await page.getByRole('button', { name: 'Load device status' }).click();
+    await page.getByRole('button', { name: 'Request live view of Lab tablet' }).click();
+    await expect(page.getByText('Live view could not connect.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Live view of Lab tablet' })).toBeFocused();
+    await expect.poll(() => released).toBe(true);
+    await page.screenshot({ path: info.outputPath('selected-live-view-error.png') });
+    await page.getByRole('button', { name: 'Close live view' }).click();
+    await expect(page.getByRole('region', { name: 'Live view of Lab tablet' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Request live view of Lab tablet' })).toBeFocused();
+});

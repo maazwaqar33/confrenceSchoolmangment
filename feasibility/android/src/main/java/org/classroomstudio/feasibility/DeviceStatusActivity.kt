@@ -55,7 +55,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-private val deviceTokenPattern = Regex("cs_device_[A-Za-z0-9_-]{43}")
+internal val deviceTokenPattern = Regex("cs_device_[A-Za-z0-9_-]{43}")
 
 class DeviceStatusActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

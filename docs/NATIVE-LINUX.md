@@ -34,6 +34,8 @@ Enable the private document directory, apply the MySQL document schema and grant
 
 Apply migration `003_device_presence.sql` and refresh the MySQL API grants before restarting an existing installation for the [Phase 6 device status lab](PHASE-6.md#update-the-native-server).
 
+For selected live viewing, configure LiveKit to require explicit room creation and set the API’s loopback-only room-control address. The native API validates that SFU policy before accepting requests. [Phase 6 selected view](PHASE-6.md#request-a-selected-live-view)
+
 ## Media feasibility lab
 
 Use a verified `livekit-server` binary and the native `nginx` binary. The scripts reuse Phase 0's TLS setup and restrict the signaling route. This local bench uses alternate ports so it can run alongside the original lab. Run on a local-only or firewalled bench since the ICE and TURN sockets may listen on network interfaces.
