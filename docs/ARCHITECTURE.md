@@ -57,6 +57,8 @@ Backend modules: auth, users, classrooms, sessions, conference, projection, moni
 
 The document repository serves immutable PDF versions through authorized HTTPS byte ranges. Android stores checked downloads in app-private files and catalogs them in Room. A session WebSocket distributes the current document version and page revision. See the [Phase 5 guide](PHASE-5.md).
 
+Consented Android monitoring thumbnails use bounded HTTPS previews with short retention in API memory. The assigned teacher opts in to view previews in the active session. See the [Phase 6 guide](PHASE-6.md#share-classroom-thumbnails).
+
 ## 4. Android compatibility and management
 Proposed minSdk 29 (Android 10); verify dependency support before committing. Test API 29, 30, 31/32, 33, 34, 35, 36 and latest stable release (verify current SDK). Use latest validated stable compile/target SDK. Recommend security-supported Android 14+ for production subject to OEM update status; older OS compatibility is not a security approval.
 

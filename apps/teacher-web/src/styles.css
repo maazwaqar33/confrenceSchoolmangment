@@ -75,3 +75,37 @@ button.secondary { background: #dbeafe; color: #172554; }
     .devices li { display: grid; }
     .check-in { justify-items: start; }
 }
+.thumbnail {
+    display: block;
+    object-fit: contain;
+    max-width: 100%;
+    height: auto;
+    margin-top: 0.5rem;
+    border-radius: 0.5rem;
+    background: #0f172a;
+}
+.devices.preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    gap: 12px;
+}
+.preview-grid li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    border: 1px solid #dce4f0;
+    border-radius: 10px;
+    padding: 12px;
+}
+.preview-grid .check-in { justify-items: start; }
+.preview-grid .thumbnail { width: 100%; max-width: none; }
+.preview-empty {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-top: .5rem;
+    border-radius: .5rem;
+    background: #f1f5f9;
+    text-align: center;
+}

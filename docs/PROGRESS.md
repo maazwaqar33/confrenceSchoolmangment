@@ -246,3 +246,23 @@ The emulator’s app PSS was 115,917 KiB before check-ins and 125,467 KiB immedi
 In one short WSL `/proc` sample during 30 warm roster reads, the API used 6.8% of one logical core and 69.59 MiB RSS, compared with 0.0% and 69.59 MiB idle. MySQL used 8.2% and 497.28 MiB during the reads, compared with 1.0% and 497.28 MiB idle. Roster p95 was 71.82 ms in that sample.
 
 **NOT RUN** on physical low-end or API 29 tablets, MySQL 8.4 on the target production host, or with WAN disconnected on a classroom LAN. Sustained CPU, memory, network, frame timing, battery and thermal behavior remain unverified on target hardware. The lab uses manually entered credentials. Institutional Android trust provisioning, enrollment integration, monitoring consent, thumbnails, selected live viewing, and their revocation and class-end gates remain open.
+
+## December 13, 2026 | Phase 6 consent-based thumbnails
+
+- Added a foreground Android MediaProjection service for consent-based previews, a short-lived HTTPS upload lease and a responsive teacher thumbnail grid. The assigned teacher requests previews for the active class. The Go service checks enrollment and session on upload and access on read, and audits teacher preview reads. [Phase 6 lab](PHASE-6.md#share-classroom-thumbnails) · [Decision record](decisions/0008-classroom-thumbnails.md)
+- Each lease holds the latest 320×180 JPEG up to 15 KiB for 15 seconds in API memory. The service caps simultaneous leases at 256. The feature uses the existing native Linux and MySQL services and adds no database migration or dependency.
+
+| Check | Observed result |
+| --- | --- |
+| Go format, vet, tests, module verification and builds | Passed. The Linux race and integration suite used a fresh MySQL 8.0.46 lab and covered wrong roles, revoked enrollments, mismatched session leases, older or expired leases, malformed uploads, size limits, explicit stop and authorized reads. |
+| Native HTTPS synthetic load | Thirty 11,471-byte JPEGs uploaded at 13.22 ms median and 18.18 ms p95. The teacher read all 30 in 16.82 ms. The smoke also verified student denial and preview removal on Stop. The same run measured heartbeat p95 at 81.22 ms. |
+| Android build, lint and Compose | `assembleDebug lintDebug testDebugUnitTest connectedDebugAndroidTest` passed after cold-booting the emulator. Three Compose tests passed on Android 16. The JVM unit-test task had no sources. Lint reported zero errors, ten warnings and one hint. |
+| Android-to-teacher HTTPS | Android refused capture when consent was declined. After single-app consent, Chrome displayed a real 320×180 preview. Ending the class removed the preview from the teacher view and released Android MediaProjection, confirmed by the system service. |
+| Teacher workspace | The TypeScript/Vite build and four Chrome Playwright tests passed. Tests verified that previews are opt-in and discarded when class access ends. The initial JavaScript bundle was 70.42 kB gzip. |
+| Contracts and supply chain | OpenAPI lint and Node syntax passed. Go, npm audit and the cached Trivy Go scan reported zero vulnerability findings. |
+
+The synthetic preview payload corresponds to about 0.55 Mbps for 30 devices at five-second intervals, before TLS overhead or teacher downloads. The synthetic burst measures API and MySQL behavior. It leaves sustained capture, battery and Wi-Fi airtime to the classroom hardware test.
+
+In the final Android 16 emulator run, main-process PSS was 55,010 KiB before capture and 90,168 KiB while sharing previews. The received frame was 3,305 bytes. The consent-to-preview automation took 3.89 seconds including UI polling. The system capture chip and the app’s stop control were visible. Inspected the real preview in Chrome at portrait and landscape browser sizes. The evidence stays in the ignored local lab directory.
+
+Selected LiveKit viewing and its active revocation and reconnect tests remain open. **NOT RUN** on 30 physical devices, low-end API 29 tablets, or a classroom LAN with WAN disconnected. See the [checklist](CHECKLIST.md) for the release gates.

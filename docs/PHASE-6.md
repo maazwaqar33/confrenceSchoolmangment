@@ -42,8 +42,20 @@ Open `http://127.0.0.1:4175` on the development host. Enter the classroom ID and
 
 The API derives classroom and session from the active enrollment. It drops expired, revoked and out-of-roster devices from the roster and audits successful teacher reads. Status describes recent device connectivity. Attendance is recorded by the existing attendance feature.
 
+## Share classroom thumbnails
+
+On the Android device-status screen, enter the enrolled device credential and select **Share thumbnails with teacher**. Review the Android screen capture dialog and select the intended app window where supported. The Android service shows capture status and supplies a Stop action. It sends a 320×180 JPEG roughly every five seconds over HTTPS. The server checks the device and active session for each upload, and the student must grant consent again after capture ends.
+
+In the teacher workspace, connect to the same active classroom and select **Show thumbnails**. The visible tab refreshes its current roster page every five seconds. **Hide thumbnails** stops preview refresh. Closing or hiding the tab clears the image view. The teacher can only see previews from enrolled devices that have an active preview lease in that session. Reads are audited. The native API stores the latest image in process memory for up to 15 seconds. Stop, class end and device revocation clear or invalidate it. The preview feature requires no migration beyond `003_device_presence.sql`. [Android MediaProjection](https://developer.android.com/media/grow/media-projection) · [Thumbnail decision](decisions/0008-classroom-thumbnails.md)
+
 ## Reproduce verification
 
 Run `node deployment/phase6/smoke.mjs` from the repository root with `PHASE2_STATE_DIR`, `PHASE2_API_ORIGIN` and `NODE_EXTRA_CA_CERTS` set for a disposable native Linux lab. The script enrolls 30 synthetic devices, checks authorization and session rollover, and reports HTTPS timing without credentials. To verify both clients with those devices, point `PHASE6_CLIENT_FIXTURE` at a new file inside your ignored private state directory. The fixture keeps the replacement session open and includes an expiring teacher token and a device credential. End the test session and revoke the synthetic device credential when finished.
 
+Set `PHASE6_SAMPLE_THUMBNAIL_FILE` to a synthetic 320×180 JPEG up to 15 KiB to additionally exercise 30 concurrent preview uploads, a teacher read, denied student access and preview removal after Stop. Rehearse Android consent denial, consent grant, visible sharing, class-end cleanup and teacher reload using the emulator or a dedicated test tablet.
+
 Run `npm test` in `apps/teacher-web` with Playwright’s Chromium staged, or set `TEACHER_BROWSER_PATH` to a locally installed Chrome binary. The Android build, lint and Compose checks run with `assembleDebug lintDebug testDebugUnitTest connectedDebugAndroidTest`. Re-run with the oldest supported Android version and an institution tablet before release. Use the [progress log](PROGRESS.md) for the tested environments and results.
+
+## Remaining Phase 6 gates
+
+The selected LiveKit view needs a fresh screen-capture grant, a room scoped to the selected device and assigned teacher, removal of active access after class end or revocation, and a server-side check on reconnect. Exercise those cases against the native SFU. For the release gate, repeat the monitoring workflow on 30 enrolled physical tablets with the classroom WAN disconnected. Record visible capture and teardown, sustained CPU, RAM, Wi-Fi traffic, battery and temperature, and the thumbnail refresh and selected-view latency distributions. [Architecture targets](ARCHITECTURE.md#10-initial-performance-acceptance-targets)

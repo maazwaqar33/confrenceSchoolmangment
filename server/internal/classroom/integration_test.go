@@ -381,6 +381,7 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 		t.Fatalf("expected six audit records for authorized presence reads, got %d (error %v)", presenceAudit, err)
 	}
 	call("POST", redeem, student.Token, input(issue().Code), 201, &device)
+	testThumbnailEndpoints(t, client, presence, teacher.Token, student.Token, accounts["teacher-b"].Token, device.Token)
 	memberPath := fmt.Sprintf("%s/members/%d", root, student.Account.ID)
 	call("DELETE", memberPath, admin.Token, nil, 204, nil)
 	call("GET", deviceMe, device.Token, nil, 401, nil)

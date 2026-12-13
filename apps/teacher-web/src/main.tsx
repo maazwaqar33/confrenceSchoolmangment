@@ -9,9 +9,11 @@ type Device = {
     label: string;
     status: Presence;
     last_seen_at?: string;
+    thumbnail_jpeg?: string;
 };
 type Credentials = { classroom: string; token: string };
-type Snapshot = { session: string; roster: Device[]; hasNextPage: boolean };
+type PageLocation = { session: string; after?: string };
+type Snapshot = PageLocation & { roster: Device[]; hasNextPage: boolean };
 
 const statusText: Record<Presence, string> = {
     online: 'Online',
@@ -41,6 +43,7 @@ function App() {
     const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
+    const [previews, setPreviews] = useState(false);
     const credentials = useRef<Credentials | null>(null);
     const request = useRef<AbortController | null>(null);
 
@@ -55,33 +58,37 @@ function App() {
         request.current = null;
         credentials.current = null;
         setSnapshot(null);
+        setPreviews(false);
         setToken('');
         setMessage('');
         setBusy(false);
     }
 
-    async function load(access: Credentials, previous?: Snapshot) {
+    async function load(access: Credentials, location?: PageLocation, showPreviews = false) {
         if (request.current) return;
         setMessage('');
         setBusy(true);
-        if (!previous) setSnapshot(null);
+        if (!location) setSnapshot(null);
         const controller = new AbortController();
         request.current = controller;
         const timeout = setTimeout(() => controller.abort('timeout'), 8_000);
         const root = `/api/v1/classrooms/${access.classroom}/sessions`;
         try {
-            const session = previous?.session ??
+            const session = location?.session ??
                 (await query<{ id: string }>(`${root}/active`, access.token, controller.signal)).id;
             if (!/^[1-9][0-9]{0,18}$/.test(session)) throw new Error('The server returned an invalid session.');
-            const last = previous?.roster.at(-1);
-            const after = last ? `?after=${encodeURIComponent(last.device_id)}` : '';
-            const page = await query<Device[]>(`${root}/${session}/device-presence${after}`, access.token, controller.signal);
+            const parameters = new URLSearchParams();
+            if (location?.after) parameters.set('after', location.after);
+            if (showPreviews) parameters.set('previews', 'true');
+            const suffix = parameters.size ? `?${parameters}` : '';
+            const page = await query<Device[]>(`${root}/${session}/device-presence${suffix}`, access.token, controller.signal);
             if (request.current !== controller) return;
-            setSnapshot({ session, roster: page, hasNextPage: page.length === 50 });
+            setSnapshot({ session, after: location?.after, roster: page, hasNextPage: page.length === 50 });
         } catch (error) {
             if (request.current !== controller) return;
             // Drop a previous snapshot immediately if access might have changed.
             setSnapshot(null);
+            setPreviews(false);
             credentials.current = null;
             setMessage(controller.signal.reason === 'timeout'
                 ? 'The server took too long to respond.'
@@ -94,6 +101,30 @@ function App() {
             }
         }
     }
+
+    useEffect(() => {
+        if (!previews) return;
+        function hideWhenAway() {
+            if (document.visibilityState === 'visible') return;
+            request.current?.abort();
+            request.current = null;
+            setBusy(false);
+            setPreviews(false);
+            setSnapshot(current => current && {
+                ...current, roster: current.roster.map(device => ({ ...device, thumbnail_jpeg: undefined })),
+            });
+        }
+        const timer = window.setTimeout(() => {
+            if (snapshot && credentials.current && document.visibilityState === 'visible') {
+                void load(credentials.current, snapshot, true);
+            }
+        }, 5_000);
+        document.addEventListener('visibilitychange', hideWhenAway);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', hideWhenAway);
+        };
+    }, [previews, snapshot]);
 
     function connect(event: FormEvent) {
         event.preventDefault();
@@ -113,6 +144,7 @@ function App() {
     }
 
     const online = snapshot?.roster.filter(device => device.status === 'online').length ?? 0;
+    const sharing = previews ? snapshot?.roster.filter(device => device.thumbnail_jpeg).length ?? 0 : 0;
     const connected = busy || snapshot !== null;
 
     return (
@@ -140,8 +172,13 @@ function App() {
                         {snapshot && <p className="connection">Session {snapshot.session}</p>}
                         <div className="actions">
                             <button disabled={busy} onClick={() => {
-                                if (credentials.current) void load(credentials.current);
+                                if (credentials.current) void load(credentials.current, undefined, previews);
                             }}>Refresh status</button>
+                            {snapshot && <button className="secondary" disabled={busy} aria-pressed={previews} onClick={() => {
+                                if (!credentials.current) return;
+                                setPreviews(!previews);
+                                void load(credentials.current, snapshot, !previews);
+                            }}>{previews ? 'Hide thumbnails' : 'Show thumbnails'}</button>}
                             <button className="secondary" onClick={disconnect}>Disconnect</button>
                         </div>
                     </div>
@@ -150,17 +187,24 @@ function App() {
                 {snapshot && (
                     <section className="panel roster" aria-label="Enrolled classroom devices">
                         <h2>Enrolled devices</h2>
-                        <p role="status">{online} online of {snapshot.roster.length} shown</p>
+                        <p role="status">{previews ? `${sharing} of ${snapshot.roster.length} sharing previews` :
+                            `${online} online of ${snapshot.roster.length} shown`}</p>
                         {snapshot.roster.length === 0 ? <p>No enrolled devices in this classroom.</p> : (
-                            <ul className="devices">
+                            <ul className={previews ? 'devices preview-grid' : 'devices'}>
                                 {snapshot.roster.map(device => (
                                     <li key={device.device_id}>
                                         <div>
                                             <strong>{device.label}</strong>
                                             <div className="muted">Student {device.student_id}</div>
+                                            {previews && (device.thumbnail_jpeg ? (
+                                                <img className="thumbnail" src={`data:image/jpeg;base64,${device.thumbnail_jpeg}`}
+                                                    width={320} height={180} alt={`Shared screen preview from ${device.label}`} />
+                                            ) : <div className="preview-empty muted">No preview shared</div>)}
                                         </div>
                                         <div className="check-in">
-                                            <span className={`badge ${device.status}`}>{statusText[device.status]}</span>
+                                            <span className={`badge ${device.status}`}>
+                                                {previews && device.thumbnail_jpeg ? 'Sharing preview' : statusText[device.status]}
+                                            </span>
                                             {device.last_seen_at && (
                                                 <time dateTime={device.last_seen_at}>
                                                     Last check-in {new Date(device.last_seen_at).toLocaleTimeString()}
@@ -172,7 +216,9 @@ function App() {
                             </ul>
                         )}
                         {snapshot.hasNextPage && <button className="secondary" disabled={busy} onClick={() => {
-                            if (credentials.current) void load(credentials.current, snapshot);
+                            if (credentials.current) void load(credentials.current, {
+                                session: snapshot.session, after: snapshot.roster.at(-1)?.device_id,
+                            }, previews);
                         }}>Next page</button>}
                     </section>
                 )}

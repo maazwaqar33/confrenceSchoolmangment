@@ -1,13 +1,19 @@
 package org.classroomstudio.feasibility
 
+import android.app.Activity
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +26,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import java.io.IOException
@@ -42,6 +50,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -72,6 +81,43 @@ class DeviceStatusActivity : ComponentActivity() {
         var token by remember { mutableStateOf("") }
         var request by remember { mutableStateOf<Request?>(null) }
         var message by remember { mutableStateOf("Check-ins are off.") }
+        var preview by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val thumbnailStatus by ClassroomThumbnailService.status.collectAsState()
+        val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val setup = preview ?: return@rememberLauncherForActivityResult
+            preview = null
+            val grant = result.data
+            if (result.resultCode != Activity.RESULT_OK || grant == null) {
+                message = "Screen sharing was declined."
+                return@rememberLauncherForActivityResult
+            }
+            val intent = Intent(this, ClassroomThumbnailService::class.java)
+                .putExtra(ClassroomThumbnailService.CONSENT, grant)
+                .putExtra(ClassroomThumbnailService.ENDPOINT, setup.first)
+                .putExtra(ClassroomThumbnailService.DEVICE_TOKEN, setup.second)
+            try {
+                ContextCompat.startForegroundService(this, intent)
+            } catch (_: IllegalStateException) {
+                message = "Android could not start thumbnail sharing."
+            } catch (_: SecurityException) {
+                message = "Android could not start thumbnail sharing."
+            }
+        }
+
+        fun validatedDevice(): Pair<HttpUrl, String>? {
+            val url = address.trim().toHttpUrlOrNull()
+            val credential = token.trim()
+            if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                url.encodedPath != "/" || url.query != null || url.fragment != null) {
+                message = "Enter the trusted HTTPS server address."
+                return null
+            }
+            if (!deviceTokenPattern.matches(credential)) {
+                message = "Enter a valid enrolled device token."
+                return null
+            }
+            return url to credential
+        }
 
         fun stop() {
             request = null
@@ -117,15 +163,26 @@ class DeviceStatusActivity : ComponentActivity() {
             }
         }
 
+        LaunchedEffect(thumbnailStatus) {
+            if (thumbnailStatus.message.isNotEmpty()) message = thumbnailStatus.message
+        }
+
         Scaffold { insets ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(insets)
+                modifier = Modifier.padding(insets).widthIn(max = 560.dp).fillMaxSize()
                     .verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Device status", color = Color(0xFF172554), style = MaterialTheme.typography.headlineMedium)
-                Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                if (request == null) {
+                Text(
+                    if (thumbnailStatus.active) thumbnailStatus.message else message,
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (thumbnailStatus.active) {
+                    Button(onClick = { stopService(Intent(this@DeviceStatusActivity, ClassroomThumbnailService::class.java)) }) {
+                        Text("Stop sharing thumbnails")
+                    }
+                } else if (request == null) {
                     OutlinedTextField(
                         value = address, onValueChange = { address = it },
                         label = { Text("HTTPS server") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -136,22 +193,23 @@ class DeviceStatusActivity : ComponentActivity() {
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
-                    Button(enabled = token.isNotBlank(), onClick = {
-                        val url = address.trim().toHttpUrlOrNull()
-                        val credential = token.trim()
-                        if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
-                            url.encodedPath != "/" || url.query != null || url.fragment != null) {
-                            message = "Enter the trusted HTTPS server address."
-                        } else if (!deviceTokenPattern.matches(credential)) {
-                            message = "Enter a valid enrolled device token."
-                        } else {
-                            val target = url.newBuilder().addPathSegments("api/v1/device/heartbeat").build()
-                            request = Request.Builder().url(target).header("Authorization", "Bearer $credential")
-                                .post(ByteArray(0).toRequestBody()).build()
-                            token = ""
-                            message = "Checking in"
-                        }
+                    Button(enabled = preview == null && token.isNotBlank(), onClick = {
+                        val (url, credential) = validatedDevice() ?: return@Button
+                        val target = url.newBuilder().addPathSegments("api/v1/device/heartbeat").build()
+                        request = Request.Builder().url(target).header("Authorization", "Bearer $credential")
+                            .post(ByteArray(0).toRequestBody()).build()
+                        token = ""
+                        message = "Checking in"
                     }) { Text("Start check-ins") }
+                    Text("Share a small preview every five seconds until you stop sharing or class ends.")
+                    Button(enabled = preview == null && token.isNotBlank(), onClick = {
+                        val (url, credential) = validatedDevice() ?: return@Button
+                        val endpoint = url.newBuilder().addPathSegments("api/v1/device/thumbnail").build()
+                        preview = endpoint.toString() to credential
+                        token = ""
+                        val manager = requireNotNull(getSystemService(MediaProjectionManager::class.java))
+                        consent.launch(manager.createScreenCaptureIntent())
+                    }) { Text("Share thumbnails with teacher") }
                 } else {
                     Text("The classroom can see this device's recent check-ins while this screen is open.")
                     Button(onClick = { stop() }) { Text("Stop check-ins") }

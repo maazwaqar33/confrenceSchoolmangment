@@ -31,6 +31,7 @@ type api struct {
 	logger     *slog.Logger
 	conference *Conference
 	documents  *Documents
+	thumbnails thumbnails
 	dummy      string
 	hashSlots  chan struct{}
 	logins     loginBudget
@@ -59,6 +60,9 @@ func NewHandler(store *Store, logger *slog.Logger, conference *Conference, docum
 	mux.HandleFunc("POST /api/v1/enrollments/redeem", a.user(Student, a.redeemEnrollment))
 	mux.HandleFunc("GET /api/v1/device/me", a.wrap(a.deviceMe))
 	mux.HandleFunc("POST /api/v1/device/heartbeat", a.wrap(a.deviceHeartbeat))
+	mux.HandleFunc("POST /api/v1/device/thumbnail", a.wrap(a.deviceThumbnail))
+	mux.HandleFunc("PUT /api/v1/device/thumbnail", a.wrap(a.deviceThumbnail))
+	mux.HandleFunc("DELETE /api/v1/device/thumbnail", a.wrap(a.deviceThumbnail))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/devices", a.user(Admin, a.devices))
 	mux.HandleFunc("DELETE /api/v1/devices/{deviceID}", a.user(Admin, a.revokeDevice))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/active", a.user("", a.activeSession))
@@ -177,6 +181,8 @@ func (a *api) respondError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, message = 413, "body_too_large", errBodySize.Error()
 	case errors.Is(err, errMediaType):
 		status, code, message = 415, "unsupported_media_type", errMediaType.Error()
+	case errors.Is(err, errThumbnailType):
+		status, code, message = 415, "unsupported_media_type", errThumbnailType.Error()
 	case errors.Is(err, errPDF):
 		status, code, message = 415, "unsupported_document", errPDF.Error()
 	case errors.Is(err, errDocumentQuota):
@@ -454,7 +460,11 @@ func (a *api) revokeDevice(w http.ResponseWriter, r *http.Request, actor Account
 	if err != nil {
 		return err
 	}
-	return reply(w, 204, nil, a.store.revokeDevice(r.Context(), actor.ID, id))
+	err = a.store.revokeDevice(r.Context(), actor.ID, id)
+	if err == nil {
+		a.thumbnails.stop(id, nil)
+	}
+	return reply(w, 204, nil, err)
 }
 
 func (a *api) activeSession(w http.ResponseWriter, r *http.Request, actor Account) error {
@@ -484,8 +494,11 @@ func (a *api) endSession(w http.ResponseWriter, r *http.Request, actor Account) 
 		return err
 	}
 	err = a.store.endSession(r.Context(), actor.ID, classroomID, id)
-	if err == nil && a.documents != nil {
-		a.documents.notify(documentSession{classroomID, id})
+	if err == nil {
+		a.thumbnails.end(id)
+		if a.documents != nil {
+			a.documents.notify(documentSession{classroomID, id})
+		}
 	}
 	return reply(w, 204, nil, err)
 }

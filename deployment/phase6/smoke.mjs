@@ -8,7 +8,7 @@ assert.equal(origin.protocol, 'https:');
 const state = resolve(process.env.PHASE2_STATE_DIR ?? 'deployment/native-linux/lab-state');
 const v1 = '/api/v1';
 
-async function api(method, path, { token, body, status = 200 } = {}) {
+async function api(method, path, { token, body, lease, jpeg, status = 200 } = {}) {
     const response = await fetch(new URL(v1 + path, origin), {
         method,
         redirect: 'error',
@@ -16,8 +16,10 @@ async function api(method, path, { token, body, status = 200 } = {}) {
         headers: {
             ...(token && { Authorization: `Bearer ${token}` }),
             ...(body && { 'Content-Type': 'application/json' }),
+            ...(jpeg && { 'Content-Type': 'image/jpeg' }),
+            ...(lease && { 'X-Preview-Lease': lease }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: jpeg ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
     assert.equal(response.status, status, `${method} ${path}`);
     if (response.ok && response.status !== 204) return response.json();
@@ -81,6 +83,32 @@ roster = await api('GET', presence(session), { token: teacher.token });
 const rosterMs = performance.now() - readStart;
 assert.equal(roster.length, 30);
 assert.ok(roster.every(device => device.status === 'online' && device.last_seen_at));
+
+const sampleFile = process.env.PHASE6_SAMPLE_THUMBNAIL_FILE;
+if (sampleFile) {
+    const jpeg = readFileSync(sampleFile);
+    const thumbnailRoute = '/device/thumbnail';
+    const leases = await Promise.all(devices.map(({ token }) => api('POST', thumbnailRoute, { token, status: 201 })));
+    const previewStart = performance.now();
+    const uploads = await Promise.all(devices.map(async ({ token }, index) => {
+        const started = performance.now();
+        await api('PUT', thumbnailRoute, { token, lease: leases[index].lease, jpeg, status: 204 });
+        return performance.now() - started;
+    }));
+    uploads.sort((a, b) => a - b);
+    const previews = `${presence(session)}?previews=true`;
+    const readStart = performance.now();
+    const frames = await api('GET', previews, { token: teacher.token });
+    const readMs = performance.now() - readStart;
+    assert.equal(frames.length, 30);
+    const expected = jpeg.toString('base64');
+    assert.ok(frames.every(device => device.thumbnail_jpeg === expected));
+    await api('GET', previews, { token: students[0].token, status: 403 });
+    await api('DELETE', thumbnailRoute, { token: devices[0].token, lease: leases[0].lease, status: 204 });
+    const stopped = await api('GET', previews, { token: teacher.token });
+    assert.equal(stopped.filter(device => device.thumbnail_jpeg).length, 29);
+    console.log(`30 synthetic previews (${jpeg.length} bytes each): upload median ${((uploads[14] + uploads[15]) / 2).toFixed(2)} ms, p95 ${uploads[28].toFixed(2)} ms, roster read ${readMs.toFixed(2)} ms, exercise ${Math.round(performance.now() - previewStart)} ms.`);
+}
 
 await api('DELETE', `${root}/sessions/${session.id}`, { token: teacher.token, status: 204 });
 await api('GET', presence(session), { token: teacher.token, status: 404 });

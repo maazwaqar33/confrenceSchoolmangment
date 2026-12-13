@@ -13,6 +13,7 @@ type DevicePresence struct {
 	Label      string     `json:"label"`
 	Status     string     `json:"status"`
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+	Thumbnail  []byte     `json:"thumbnail_jpeg,omitempty"`
 }
 
 func (s *Store) heartbeat(ctx context.Context, digest []byte) error {
@@ -68,6 +69,7 @@ func (a *api) devicePresence(w http.ResponseWriter, r *http.Request, actor Accou
 		return err
 	}
 	ctx := r.Context()
+	includePreviews := r.URL.Query().Get("previews") == "true"
 	devices := make([]DevicePresence, 0, 50)
 	err = transact(ctx, a.store.db, func(tx *sql.Tx) error {
 		if err := checkMediaSession(ctx, tx, classroomID, sessionID, actor); err != nil {
@@ -98,7 +100,16 @@ func (a *api) devicePresence(w http.ResponseWriter, r *http.Request, actor Accou
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		return audit(ctx, tx, actor.ID, "device.presence.read", sessionID, classroomID)
+		action := "device.presence.read"
+		if includePreviews {
+			action = "device.preview.read"
+		}
+		return audit(ctx, tx, actor.ID, action, sessionID, classroomID)
 	})
+	if err == nil && includePreviews {
+		for index := range devices {
+			devices[index].Thumbnail = a.thumbnails.get(devices[index].DeviceID, sessionID)
+		}
+	}
 	return reply(w, http.StatusOK, devices, err)
 }

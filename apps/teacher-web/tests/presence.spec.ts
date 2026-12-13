@@ -66,3 +66,47 @@ test('advances the device cursor and refresh returns to the first page', async (
     await page.getByRole('button', { name: 'Refresh status' }).click();
     await expect(page.getByText('Tablet 1', { exact: true })).toBeVisible();
 });
+
+test('only requests thumbnails when enabled and removes them when the class ends', async ({ page }, info) => {
+    const path = '/api/v1/classrooms/20/sessions/52/device-presence';
+    const device = { device_id: '1', student_id: '11', label: 'Lab tablet', status: 'online' };
+    const second = { device_id: '2', student_id: '12', label: 'Second tablet', status: 'unseen' };
+    await page.route('**/api/v1/classrooms/20/sessions/active', route => route.fulfill({ json: { id: '52' } }));
+    await page.route(`**${path}`, route => route.fulfill({ json: [device] }));
+    let previewRequests = 0;
+    let active = true;
+    await page.goto('/');
+    const thumbnail = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 320;
+        canvas.height = 180;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(0, 0, 320, 180);
+        return canvas.toDataURL('image/jpeg').split(',')[1];
+    });
+    await page.route(`**${path}?previews=true`, route => {
+        previewRequests++;
+        return route.fulfill(active
+            ? { json: [{ ...device, thumbnail_jpeg: thumbnail }, second] }
+            : { status: 404, json: { error: {} } });
+    });
+    await page.getByLabel('Classroom ID').fill('20');
+    await page.getByLabel('Teacher access token').fill('synthetic-teacher-fixture');
+    await page.getByRole('button', { name: 'Load device status' }).click();
+    await expect(page.getByText('Lab tablet')).toBeVisible();
+    expect(previewRequests).toBe(0);
+    await page.getByRole('button', { name: 'Show thumbnails' }).click();
+    const preview = page.getByRole('img', { name: 'Shared screen preview from Lab tablet' });
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveJSProperty('naturalWidth', 320);
+    const empty = page.getByText('No preview shared');
+    expect((await empty.boundingBox())?.width).toBeCloseTo((await preview.boundingBox())!.width, 0);
+    await page.screenshot({ path: info.outputPath('teacher-thumbnail.png') });
+    await page.setViewportSize({ width: 390, height: 820 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await page.screenshot({ path: info.outputPath('teacher-thumbnail-portrait.png') });
+    active = false;
+    await expect(page.getByRole('alert')).toContainText('no active session', { timeout: 8_000 });
+    await expect(preview).toBeHidden();
+});

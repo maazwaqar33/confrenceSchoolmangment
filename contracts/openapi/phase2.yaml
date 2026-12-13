@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Classroom Studio API
-  version: 0.6.0
+  version: 0.6.1
   description: Local classroom accounts, membership, device enrollment, sessions, presence, media and documents over HTTPS and WSS.
 servers:
   - url: https://127.0.0.1:8444
@@ -226,6 +226,49 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
+  /api/v1/device/thumbnail:
+    post:
+      operationId: startThumbnailSharing
+      summary: Start a device thumbnail lease after local capture consent
+      security:
+        - DeviceBearer: []
+      responses:
+        '201':
+          description: An in-memory lease for the device and current class session. Send an empty request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lease]
+                properties:
+                  lease: {type: string, format: password}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: shareThumbnail
+      summary: Replace the device's recent preview for the active class session
+      security:
+        - DeviceBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ThumbnailLease'
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: {type: string, format: binary, maxLength: 15360}
+      responses:
+        '204':
+          description: Accepted. Uploads use 320 by 180 JPEGs. Previews expire after 15 seconds.
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: stopThumbnailSharing
+      summary: Revoke this lease and discard its thumbnail immediately
+      security:
+        - DeviceBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ThumbnailLease'
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Error'}
   /api/v1/classrooms/{classroomID}/sessions/{sessionID}/device-presence:
     parameters:
       - $ref: '#/components/parameters/ClassroomID'
@@ -235,6 +278,10 @@ paths:
       summary: View device check-ins for the assigned teacher's active class
       parameters:
         - $ref: '#/components/parameters/After'
+        - name: previews
+          in: query
+          description: Include consented recent thumbnails for visible enrollments. Successful reads with this flag have a separate audit action.
+          schema: {type: boolean, default: false}
       responses:
         '200':
           description: Up to 50 active enrollments ordered by device ID. The server audits successful reads.
@@ -476,6 +523,12 @@ components:
       scheme: bearer
       description: Opaque revocable device credential returned by enrollment.
   parameters:
+    ThumbnailLease:
+      name: X-Preview-Lease
+      in: header
+      required: true
+      schema: {type: string, format: password}
+      description: Lease obtained with a device credential after local capture consent.
     After:
       name: after
       in: query
@@ -566,6 +619,10 @@ components:
           type: string
           format: date-time
           description: Omitted when the device has yet to check in during this session.
+        thumbnail_jpeg:
+          type: string
+          format: byte
+          description: Base64 JPEG of a consented live preview. Present only when previews were requested and an unexpired preview exists.
     DocumentVersion:
       type: object
       required: [id, name, version, size, sha256, created_at]

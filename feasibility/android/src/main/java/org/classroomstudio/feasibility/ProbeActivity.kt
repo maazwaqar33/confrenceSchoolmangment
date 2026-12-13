@@ -24,6 +24,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ class ProbeActivity : ComponentActivity() {
         var sharing by remember { mutableStateOf(false) }
         var capturePending by remember { mutableStateOf(false) }
         var message by remember { mutableStateOf<String?>(null) }
+        val thumbnailStatus by ClassroomThumbnailService.status.collectAsState()
 
         fun hasScreenGrant(): Boolean = room.localParticipant.permissions?.let { permissions ->
             permissions.canPublish && (permissions.canPublishSources.isEmpty() ||
@@ -140,6 +142,12 @@ class ProbeActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Classroom Studio", color = Color(0xFF172554), style = MaterialTheme.typography.headlineMedium)
+                if (thumbnailStatus.active) {
+                    Text(thumbnailStatus.message, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    Button(onClick = {
+                        stopService(Intent(this@ProbeActivity, ClassroomThumbnailService::class.java))
+                    }) { Text("Stop sharing thumbnails") }
+                }
                 Button(enabled = connection == Connection.Offline, onClick = {
                     startActivity(Intent(this@ProbeActivity, DocumentsActivity::class.java))
                 }) {
