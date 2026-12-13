@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Classroom Studio API
-  version: 0.5.0
-  description: Local classroom accounts, membership, device enrollment, sessions, media and documents over HTTPS and WSS.
+  version: 0.6.0
+  description: Local classroom accounts, membership, device enrollment, sessions, presence, media and documents over HTTPS and WSS.
 servers:
   - url: https://127.0.0.1:8444
 security:
@@ -213,6 +213,36 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Device'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/device/heartbeat:
+    post:
+      operationId: deviceHeartbeat
+      summary: Check in an enrolled device to its assigned classroom's active session
+      description: Send an empty body. Accepted retries within 10 seconds usually preserve the current timestamp.
+      security:
+        - DeviceBearer: []
+      responses:
+        '204': {$ref: '#/components/responses/Accepted'}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/device-presence:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    get:
+      operationId: devicePresence
+      summary: View device check-ins for the assigned teacher's active class
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200':
+          description: Up to 50 active enrollments ordered by device ID. The server audits successful reads.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DevicePresence'}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/classrooms/{classroomID}/devices:
     parameters:
@@ -521,6 +551,21 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Session'}
   schemas:
+    DevicePresence:
+      type: object
+      required: [device_id, student_id, label, status]
+      properties:
+        device_id: {$ref: '#/components/schemas/ID'}
+        student_id: {$ref: '#/components/schemas/ID'}
+        label: {type: string}
+        status:
+          type: string
+          enum: [online, offline, unseen]
+          description: Online means a check-in within 60 seconds. Offline means an older check-in in this session. Unseen means no check-in in this session.
+        last_seen_at:
+          type: string
+          format: date-time
+          description: Omitted when the device has yet to check in during this session.
     DocumentVersion:
       type: object
       required: [id, name, version, size, sha256, created_at]

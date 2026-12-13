@@ -1,0 +1,77 @@
+:root {
+    font-family: system-ui, sans-serif;
+    color: #0f172a;
+    background: #f8fafc;
+    line-height: 1.5;
+    font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    min-height: 68px;
+    padding: 14px clamp(20px, 5vw, 60px);
+    color: #fff;
+    background: #172554;
+    font-weight: 700;
+}
+
+.header-context { color: #dbeafe; font-size: .9rem; font-weight: 500; }
+.workspace { max-width: 1140px; margin: auto; padding: clamp(20px, 4vw, 52px); }
+h1 { margin: 0 0 22px; font-size: clamp(1.8rem, 4vw, 2.5rem); line-height: 1.1; }
+h2 { margin: 0; font-size: 1.25rem; }
+
+.panel {
+    border: 1px solid #dce4f0;
+    border-radius: 14px;
+    background: #fff;
+    padding: clamp(18px, 3vw, 28px);
+}
+
+.connect { display: grid; gap: 8px; max-width: 440px; }
+label { font-weight: 650; }
+input + label { margin-top: 8px; }
+input, button {
+    min-height: 46px;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font: inherit;
+}
+input { width: 100%; color: inherit; border: 1px solid #64748b; }
+button { font-weight: 650; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
+button:disabled { opacity: .68; cursor: wait; }
+button.secondary { background: #dbeafe; color: #172554; }
+:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.connect button { margin-top: 12px; }
+
+.error { color: #991b1b; max-width: 70ch; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 18px; }
+.connection { margin: 0; color: #334155; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.devices { list-style: none; margin: 12px 0 0; padding: 0; }
+.devices li {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid #dce4f0;
+    overflow-wrap: anywhere;
+}
+.check-in { display: grid; justify-items: end; gap: 4px; }
+.muted, time { color: #475569; font-size: .9rem; }
+.badge { border-radius: 999px; font-size: .85rem; padding: 3px 10px; font-weight: 650; }
+.badge.online { background: #dcfce7; color: #166534; }
+.badge.offline { background: #f1f5f9; color: #334155; }
+.badge.unseen { background: #eff6ff; color: #1e3a8a; }
+.roster > button { margin-top: 16px; }
+
+@media (max-width: 490px) {
+    .devices li { display: grid; }
+    .check-in { justify-items: start; }
+}

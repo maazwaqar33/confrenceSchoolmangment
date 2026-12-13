@@ -152,7 +152,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 
 func (s *Store) Ready(ctx context.Context) error {
 	var ok bool
-	return s.db.QueryRowContext(ctx, `SELECT TRUE FROM schema_migrations WHERE name = 'migrations/001_initial.sql'`).Scan(&ok)
+	return s.db.QueryRowContext(ctx, `SELECT TRUE FROM schema_migrations WHERE name = 'migrations/003_device_presence.sql'`).Scan(&ok)
 }
 
 func transact(ctx context.Context, db *sql.DB, operation func(*sql.Tx) error) error {

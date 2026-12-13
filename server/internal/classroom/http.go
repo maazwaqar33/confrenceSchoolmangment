@@ -58,6 +58,7 @@ func NewHandler(store *Store, logger *slog.Logger, conference *Conference, docum
 	mux.HandleFunc("DELETE /api/v1/classrooms/{classroomID}/enrollments/{accountID}", a.user(Admin, a.revokeEnrollment))
 	mux.HandleFunc("POST /api/v1/enrollments/redeem", a.user(Student, a.redeemEnrollment))
 	mux.HandleFunc("GET /api/v1/device/me", a.wrap(a.deviceMe))
+	mux.HandleFunc("POST /api/v1/device/heartbeat", a.wrap(a.deviceHeartbeat))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/devices", a.user(Admin, a.devices))
 	mux.HandleFunc("DELETE /api/v1/devices/{deviceID}", a.user(Admin, a.revokeDevice))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/active", a.user("", a.activeSession))
@@ -72,6 +73,7 @@ func NewHandler(store *Store, logger *slog.Logger, conference *Conference, docum
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-page", a.user("", a.documentPage))
 	mux.HandleFunc("PUT /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-page", a.user(Teacher, a.updateDocumentPage))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-events", a.user("", a.documentPageEvents))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/device-presence", a.user(Teacher, a.devicePresence))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()

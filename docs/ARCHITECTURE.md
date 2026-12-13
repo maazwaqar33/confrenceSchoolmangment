@@ -9,7 +9,7 @@ Native Android students on physical tablets/phones; teacher web dashboard; brows
 |---|---|---|
 | FR-01 | Audio/video conference | LiveKit WebRTC, selective subscriptions, mute/camera controls |
 | FR-02 | Polling/quizzes | Integrated questions, timers, submissions, marking and results |
-| FR-03 | Live student screen monitoring | Authorized thumbnails, selected live WebRTC view |
+| FR-03 | Live student screen monitoring | Session-scoped device check-ins, authorized thumbnails, selected live WebRTC view |
 | FR-04 | Teacher/student screen broadcasting | WebRTC desktop/Android capture, projector receiver |
 | FR-05 | Content delivery/file sharing | Authorized local HTTP delivery, cache and resumable downloads |
 | FR-06 | Central document repository | Local files, MySQL metadata, versions, quotas and permissions |

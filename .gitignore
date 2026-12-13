@@ -10,6 +10,7 @@
 .my.cnf
 mysql-client.cnf
 livekit-credentials.json
+presence-client-*.json
 
 # Build and machine-specific settings
 **/.gradle/
@@ -17,7 +18,11 @@ livekit-credentials.json
 **/node_modules/
 apps/display-receiver/dist/
 apps/display-receiver/test-results/
+apps/teacher-web/dist/
+apps/teacher-web/test-results/
 **/local.properties
+*.apk
+*.aab
 
 # Local environment files and private credentials
 .env

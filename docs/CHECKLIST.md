@@ -35,7 +35,9 @@ Check a gate after its evidence is linked in [Progress](PROGRESS.md). The [archi
 - [x] **5 Document repository** — Verify classroom authorization, versioned PDF uploads, resumable downloads and a paired backup restore. [Phase 5 guide](PHASE-5.md)
 - [x] **5 Offline viewing and page sync** — Download and verify PDFs, reopen them offline, and follow the teacher over WSS on the Android emulator. [Progress](PROGRESS.md)
 - [ ] **5 Document release gate** — Verify isolated-LAN operation and sustained rendering and page synchronization on low-end institution tablets. Approve shared-device offline retention.
-- [ ] **6 Monitoring** — Verify consent, authorized roster thumbnails, selected view and 30-device capacity.
+- [x] **6 Device status foundation** — Record foreground check-ins and audit the assigned teacher’s active-session roster. Verify authorization, session rollover and 30 synthetic devices. [Phase 6 guide](PHASE-6.md)
+- [ ] **6 Authorized monitoring** — Implement and verify consent, visible capture state, classroom thumbnails and selected live viewing. Verify access revocation and cleanup when the class ends.
+- [ ] **6 Monitoring release gate** — Measure resource use and reliability on 30 physical devices on an isolated classroom LAN.
 - [ ] **7 Whiteboard** — Synchronize strokes and snapshots, recover on reconnect and persist work.
 - [ ] **8 Quizzes** — Verify timed delivery, duplicate submissions, reconnect and marking.
 

@@ -324,6 +324,43 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	}
 	call("GET", deviceMe, device.Token, nil, 200, nil)
 	call("GET", v1+"/auth/me", device.Token, nil, 401, nil)
+	heartbeat := v1 + "/device/heartbeat"
+	presence := fmt.Sprintf("%s/sessions/%d/device-presence", root, next.ID)
+	call("POST", heartbeat, student.Token, nil, 401, nil)
+	call("POST", heartbeat, device.Token, map[string]string{"status": "online"}, 400, nil)
+	call("GET", presence, student.Token, nil, 403, nil)
+	call("GET", presence, admin.Token, nil, 403, nil)
+	call("GET", presence, display.Token, nil, 403, nil)
+	call("GET", presence, accounts["teacher-b"].Token, nil, 404, nil)
+	var seen []DevicePresence
+	call("GET", presence, teacher.Token, nil, 200, &seen)
+	if len(seen) != 1 || seen[0].DeviceID != device.Device.ID || seen[0].Status != "unseen" || seen[0].LastSeenAt != nil {
+		t.Fatal("expected an enrolled device awaiting its first check-in")
+	}
+	call("POST", heartbeat, device.Token, nil, 204, nil)
+	call("GET", presence, teacher.Token, nil, 200, &seen)
+	if len(seen) != 1 || seen[0].Status != "online" || seen[0].LastSeenAt == nil {
+		t.Fatal("heartbeat did not mark the enrolled device online")
+	}
+	firstSeen := *seen[0].LastSeenAt
+	call("POST", heartbeat, device.Token, nil, 204, nil)
+	call("GET", presence, teacher.Token, nil, 200, &seen)
+	if len(seen) != 1 || seen[0].LastSeenAt == nil || !seen[0].LastSeenAt.Equal(firstSeen) {
+		t.Fatal("immediate heartbeat retry rewrote the timestamp")
+	}
+	if _, err := owner.db.ExecContext(ctx, `UPDATE device_presence SET last_seen_at =
+		CURRENT_TIMESTAMP(6) - INTERVAL 61 SECOND WHERE device_id = ?`, device.Device.ID); err != nil {
+		t.Fatal(err)
+	}
+	call("GET", presence, teacher.Token, nil, 200, &seen)
+	if len(seen) != 1 || seen[0].Status != "offline" {
+		t.Fatal("stale enrolled device was not marked offline")
+	}
+	call("POST", heartbeat, device.Token, nil, 204, nil)
+	call("GET", presence+"?after="+fmt.Sprint(device.Device.ID), teacher.Token, nil, 200, &seen)
+	if len(seen) != 0 {
+		t.Fatal("presence cursor returned a previous device")
+	}
 	call("POST", nextConference, device.Token, nil, 401, nil)
 	call("GET", deviceMe, student.Token, nil, 401, nil)
 	call("GET", root+"/devices", admin.Token, nil, 200, nil)
@@ -333,10 +370,21 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	call("DELETE", devicePath, admin.Token, nil, 204, nil)
 	call("DELETE", devicePath, admin.Token, nil, 204, nil)
 	call("GET", deviceMe, device.Token, nil, 401, nil)
+	call("POST", heartbeat, device.Token, nil, 401, nil)
+	call("GET", presence, teacher.Token, nil, 200, &seen)
+	if len(seen) != 0 {
+		t.Fatal("revoked device was returned in the teacher presence roster")
+	}
+	var presenceAudit int
+	if err := owner.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events
+		WHERE classroom_id = ? AND target_id = ? AND action = 'device.presence.read'`, classA.ID, next.ID).Scan(&presenceAudit); err != nil || presenceAudit != 6 {
+		t.Fatalf("expected six audit records for authorized presence reads, got %d (error %v)", presenceAudit, err)
+	}
 	call("POST", redeem, student.Token, input(issue().Code), 201, &device)
 	memberPath := fmt.Sprintf("%s/members/%d", root, student.Account.ID)
 	call("DELETE", memberPath, admin.Token, nil, 204, nil)
 	call("GET", deviceMe, device.Token, nil, 401, nil)
+	call("POST", heartbeat, device.Token, nil, 401, nil)
 	call("POST", nextConference, student.Token, nil, 404, nil)
 	call("PUT", memberPath, admin.Token, nil, 204, nil)
 	call("GET", deviceMe, device.Token, nil, 401, nil)

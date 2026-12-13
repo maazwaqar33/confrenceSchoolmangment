@@ -218,3 +218,31 @@ The first synthetic PDF uploaded in 10.84 ms. Thirty teacher page writes measure
 On a before-and-after local smoke, active-session read p95 changed from 10.90 ms to 10.76 ms and idempotent attendance p95 from 3.67 ms to 3.80 ms. These are development samples.
 
 **NOT RUN** on physical Android API 29 or low-RAM tablets, and on a WAN-disconnected classroom LAN. Sustained rendering, frame timing, temperature, battery and institutional offline retention policy still require the target environment. Follow the [Phase 5 procedure](PHASE-5.md#verify-the-lab) to reproduce the tests.
+
+## December 13, 2026 | Phase 6 device status
+
+The Android foreground check-in and assigned teacher’s roster passed the development lab. The rest of Phase 6 remains open. [Device status guide](PHASE-6.md) · [Decision record](decisions/0007-device-presence.md) · [Project checklist](CHECKLIST.md)
+
+- Added migration 003, an empty HTTPS device heartbeat and an audited teacher roster for the active session. The server enforces classroom membership, credential expiry and revocation. It stores one timestamp per enrollment, coalesces quick retries and returns at most 50 rows per page.
+- Added the Android device-status lab and the teacher workspace. Android starts check-ins on explicit request and clears the manually entered credential on stop or background. The browser uses explicit refresh and loads one roster page at a time.
+- Updated the OpenAPI contract to 0.6.0, added a pull handoff and documented migration, restricted grants, local CA trust and lab verification. Existing native Linux installations must migrate and refresh grants before restarting the new API.
+
+| Check | Observed result |
+| --- | --- |
+| Go formatting, vet, module verification, unit tests and binary builds | Passed for Windows and native Linux. Repeatable migrations, least-privilege grants and `go test -race -count=1 -v ./...` passed on Ubuntu 24.04 WSL with MySQL 8.0.46. The MySQL lifecycle assertions covered role and classroom boundaries, invalid bodies, coalesced writes, stale timestamps, revocation, removal, pagination and audited teacher access. |
+| HTTPS smoke tests | The existing account, classroom, attendance and enrollment smoke passed on both versions. `node deployment/phase6/smoke.mjs` accepted 30 concurrent check-ins, rejected an unauthorized roster read, rejected check-ins after class end and reset the roster for the next session. |
+| Android and live browser | `assembleDebug lintDebug testDebugUnitTest connectedDebugAndroidTest` built successfully. Three Compose tests passed on the Android 16 emulator, with no JVM unit-test sources. Lint reported zero errors, ten warnings and one hint. The emulator checked in through a verified local HTTPS connection, and the teacher roster changed from zero to one online device. During 24 seconds in the background the Android check-in timestamp stayed unchanged. The lab reopened with check-ins off. Inspected portrait and landscape screenshots in the ignored `.phase2-tools/phase6-evidence/` directory. |
+| Teacher workspace | The TypeScript and Vite build passed. Three Playwright tests covered keyboard entry, responsive screens, credential cleanup, empty and denied views, and pagination. Inspected the portrait and landscape captures and the live 30-device roster. |
+| Contract and supply chain | Redocly lint and Node syntax checks passed. `govulncheck` and `npm audit` reported zero findings. The teacher workspace CycloneDX inventory listed 26 components with Apache-2.0, BSD-3-Clause, ISC, MIT or MPL-2.0 licenses. Production license approval stays open. Gitleaks and the outgoing checks cover Git history, known local credentials and ignored private artifacts. |
+
+### Local measurements
+
+On the Windows-to-WSL loopback, 30 simultaneous device heartbeats finished in 80.19 ms in the second smoke run. Individual requests took 64.14 ms median and 71.13 ms p95. The first roster read after each of two runs was 9.18 ms and 159.37 ms. Warm 30-read samples varied across both paths, with a median of 5.55 ms and p95 of 12.48 ms through Windows in one run, and a median of 6.58 ms and p95 of 205.31 ms inside WSL. Profile that tail on the institution server before release.
+
+In a paired smoke, the Phase 5 to Phase 6 active-session read moved from 3.04/11.60 ms to 3.55/10.75 ms median/p95 across 30 requests. Attendance moved from 2.57/3.64 ms to 2.62/3.54 ms across 30 requests. Login p95 varied across four-request samples, from 56.18 to 122.59 ms on Phase 6. These short runs indicate variable host latency.
+
+The emulator’s app PSS was 115,917 KiB before check-ins and 125,467 KiB immediately after the first HTTPS success. A verified keep-alive HTTP/1.1 probe sent 183 bytes and received 144 bytes per heartbeat over TLS, measured at the TCP stream after the handshake. This excludes transport packet overhead and the teacher’s roster traffic.
+
+In one short WSL `/proc` sample during 30 warm roster reads, the API used 6.8% of one logical core and 69.59 MiB RSS, compared with 0.0% and 69.59 MiB idle. MySQL used 8.2% and 497.28 MiB during the reads, compared with 1.0% and 497.28 MiB idle. Roster p95 was 71.82 ms in that sample.
+
+**NOT RUN** on physical low-end or API 29 tablets, MySQL 8.4 on the target production host, or with WAN disconnected on a classroom LAN. Sustained CPU, memory, network, frame timing, battery and thermal behavior remain unverified on target hardware. The lab uses manually entered credentials. Institutional Android trust provisioning, enrollment integration, monitoring consent, thumbnails, selected live viewing, and their revocation and class-end gates remain open.

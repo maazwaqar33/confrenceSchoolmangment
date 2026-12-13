@@ -32,6 +32,8 @@ Enable conference credentials on the test API using the [Phase 3 guide](PHASE-3.
 
 Enable the private document directory, apply the MySQL document schema and grants, and verify the Android lab using the [Phase 5 guide](PHASE-5.md#enable-documents).
 
+Apply migration `003_device_presence.sql` and refresh the MySQL API grants before restarting an existing installation for the [Phase 6 device status lab](PHASE-6.md#update-the-native-server).
+
 ## Media feasibility lab
 
 Use a verified `livekit-server` binary and the native `nginx` binary. The scripts reuse Phase 0's TLS setup and restrict the signaling route. This local bench uses alternate ports so it can run alongside the original lab. Run on a local-only or firewalled bench since the ICE and TURN sockets may listen on network interfaces.
