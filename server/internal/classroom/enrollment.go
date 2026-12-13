@@ -36,15 +36,24 @@ func (s *Store) issueEnrollment(ctx context.Context, actor, classroomID, student
 		if err := checkClass(ctx, tx, actor, classroomID, Admin); err != nil {
 			return err
 		}
-		err := tx.QueryRowContext(ctx, `INSERT INTO enrollment_codes (classroom_id, student_id, code_hash, expires_at)
-			SELECT m.classroom_id, m.account_id, $3, CURRENT_TIMESTAMP + INTERVAL '10 minutes'
-			FROM classroom_members m JOIN accounts a ON a.id = m.account_id
-			WHERE m.classroom_id = $1 AND m.account_id = $2 AND a.role = 'student' AND a.disabled_at IS NULL
-			ON CONFLICT (classroom_id, student_id) DO UPDATE SET code_hash = EXCLUDED.code_hash,
-				expires_at = EXCLUDED.expires_at, consumed_at = NULL
-			RETURNING expires_at`, classroomID, studentID, digest).Scan(&enrollment.ExpiresAt)
-		if err != nil {
+		var member int64
+		if err := tx.QueryRowContext(ctx, `SELECT m.account_id FROM classroom_members m
+			JOIN accounts a ON a.id = m.account_id
+			WHERE m.classroom_id = ? AND m.account_id = ? AND a.role = 'student' AND a.disabled_at IS NULL`,
+			classroomID, studentID).Scan(&member); err != nil {
 			return mapNoRows(err, errNotFound)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM enrollment_codes WHERE classroom_id = ? AND student_id = ?`,
+			classroomID, studentID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO enrollment_codes (classroom_id, student_id, code_hash, expires_at)
+			VALUES (?, ?, ?, CURRENT_TIMESTAMP(6) + INTERVAL 10 MINUTE)`, classroomID, studentID, digest); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT expires_at FROM enrollment_codes WHERE classroom_id = ? AND student_id = ?`,
+			classroomID, studentID).Scan(&enrollment.ExpiresAt); err != nil {
+			return err
 		}
 		return audit(ctx, tx, actor, "enrollment.issue", studentID, classroomID)
 	})
@@ -62,7 +71,7 @@ func (s *Store) revokeEnrollment(ctx context.Context, actor, classroomID, studen
 		if err := checkClass(ctx, tx, actor, classroomID, Admin); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `DELETE FROM enrollment_codes WHERE classroom_id = $1 AND student_id = $2`, classroomID, studentID)
+		result, err := tx.ExecContext(ctx, `DELETE FROM enrollment_codes WHERE classroom_id = ? AND student_id = ?`, classroomID, studentID)
 		if err != nil {
 			return err
 		}
@@ -83,7 +92,7 @@ func (s *Store) registerDevice(ctx context.Context, actor int64, code, label str
 	err := transact(ctx, s.db, func(tx *sql.Tx) error {
 		device := &output.Device
 		device.StudentID, device.Label, device.Mode = actor, label, "standard"
-		if err := tx.QueryRowContext(ctx, `SELECT classroom_id FROM enrollment_codes WHERE code_hash = $1 AND student_id = $2`,
+		if err := tx.QueryRowContext(ctx, `SELECT classroom_id FROM enrollment_codes WHERE code_hash = ? AND student_id = ?`,
 			codeDigest, actor).Scan(&device.ClassroomID); err != nil {
 			return mapNoRows(err, errNotFound)
 		}
@@ -93,24 +102,31 @@ func (s *Store) registerDevice(ctx context.Context, actor int64, code, label str
 		if err := checkClass(ctx, tx, actor, device.ClassroomID, Student); err != nil {
 			return err
 		}
-		var used int64
-		if err := tx.QueryRowContext(ctx, `UPDATE enrollment_codes SET consumed_at = CURRENT_TIMESTAMP
-			WHERE code_hash = $1 AND student_id = $2 AND classroom_id = $3
-				AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP RETURNING student_id`,
-			codeDigest, actor, device.ClassroomID).Scan(&used); err != nil {
-			return mapNoRows(err, errNotFound)
+		result, err := tx.ExecContext(ctx, `UPDATE enrollment_codes SET consumed_at = CURRENT_TIMESTAMP(6)
+			WHERE code_hash = ? AND student_id = ? AND classroom_id = ?
+				AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)`, codeDigest, actor, device.ClassroomID)
+		if err != nil {
+			return err
+		}
+		if affected, err := result.RowsAffected(); err != nil {
+			return err
+		} else if affected == 0 {
+			return errNotFound
 		}
 		var active int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE classroom_id = $1 AND student_id = $2
-			AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP`, device.ClassroomID, actor).Scan(&active); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE classroom_id = ? AND student_id = ?
+			AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)`, device.ClassroomID, actor).Scan(&active); err != nil {
 			return err
 		}
 		if active >= 5 {
 			return errConflict
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO devices (classroom_id, student_id, label, token_hash, expires_at)
-			VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP + INTERVAL '30 days') RETURNING id, expires_at`,
-			device.ClassroomID, actor, label, digest).Scan(&device.ID, &device.ExpiresAt); err != nil {
+		device.ID, err = insertID(ctx, tx, `INSERT INTO devices (classroom_id, student_id, label, token_hash, expires_at)
+			VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP(6) + INTERVAL 30 DAY)`, device.ClassroomID, actor, label, digest)
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT expires_at FROM devices WHERE id = ?`, device.ID).Scan(&device.ExpiresAt); err != nil {
 			return err
 		}
 		return audit(ctx, tx, actor, "device.enroll", device.ID, device.ClassroomID)
@@ -126,7 +142,7 @@ func (s *Store) authenticateDevice(ctx context.Context, digest []byte) (Device, 
 	err := s.db.QueryRowContext(ctx, `SELECT d.id, d.classroom_id, d.student_id, d.label, d.expires_at FROM devices d
 		JOIN accounts a ON a.id = d.student_id AND a.role = 'student' AND a.disabled_at IS NULL
 		JOIN classroom_members m ON m.classroom_id = d.classroom_id AND m.account_id = a.id
-		WHERE d.token_hash = $1 AND d.revoked_at IS NULL AND d.expires_at > CURRENT_TIMESTAMP`, digest).
+		WHERE d.token_hash = ? AND d.revoked_at IS NULL AND d.expires_at > CURRENT_TIMESTAMP(6)`, digest).
 		Scan(&device.ID, &device.ClassroomID, &device.StudentID, &device.Label, &device.ExpiresAt)
 	return device, mapNoRows(err, errUnauthorized)
 }
@@ -138,7 +154,7 @@ func (s *Store) listDevices(ctx context.Context, actor, classroomID, after int64
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id, student_id, label, expires_at, revoked_at FROM devices
-			WHERE classroom_id = $1 AND id > $2 ORDER BY id LIMIT 50`, classroomID, after)
+			WHERE classroom_id = ? AND id > ? ORDER BY id LIMIT 50`, classroomID, after)
 		if err != nil {
 			return err
 		}
@@ -159,14 +175,14 @@ func (s *Store) revokeDevice(ctx context.Context, actor, deviceID int64) error {
 	return transact(ctx, s.db, func(tx *sql.Tx) error {
 		var classroomID int64
 		var revoked sql.NullTime
-		if err := tx.QueryRowContext(ctx, `SELECT classroom_id, revoked_at FROM devices WHERE id = $1 FOR UPDATE`,
+		if err := tx.QueryRowContext(ctx, `SELECT classroom_id, revoked_at FROM devices WHERE id = ? FOR UPDATE`,
 			deviceID).Scan(&classroomID, &revoked); err != nil {
 			return mapNoRows(err, errNotFound)
 		}
 		if revoked.Valid {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE devices SET revoked_at = CURRENT_TIMESTAMP WHERE id = $1`, deviceID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE devices SET revoked_at = CURRENT_TIMESTAMP(6) WHERE id = ?`, deviceID); err != nil {
 			return err
 		}
 		return audit(ctx, tx, actor, "device.revoke", deviceID, classroomID)

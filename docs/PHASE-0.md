@@ -31,6 +31,8 @@ Versions observed on December 10–11, 2026. Lab pins apply to this experiment. 
 
 ## Reproduce the lab
 
+For the current container-free workflow, see the [native media lab](NATIVE-LINUX.md#media-feasibility-lab). The Compose commands below reproduce the original Phase 0 evidence.
+
 From the repository root, use Node 24, OpenSSL 3 and Docker Compose. On Windows, set `PHASE0_OPENSSL` to the installed OpenSSL executable if needed. Stage the pinned images while connected. `setup.mjs` creates a new `feasibility/media/lab-state/` directory with a seven-day CA, a leaf certificate and random lab credentials. For a fresh run, stop the lab and set aside its previous state directory first.
 
 ```sh
@@ -92,5 +94,5 @@ Stop the lab with `docker compose -f feasibility/media/compose.yaml down`. Retir
 
 1. Resolve the Phase 0 exit gates using the physical bench. Record accepted devices, API targets, license decisions and the measured projection envelope as architecture decisions.
 2. Establish the Go, Kotlin/Compose and React/TypeScript project layout with repeatable build and CI entry points. Stage dependencies and images for offline installation, and link SBOM and scan results to the build.
-3. Establish local HTTPS/WSS and DNS, one versioned health endpoint, PostgreSQL migration and backup tooling, and the REST and WebSocket contracts. Validate builds, migration/restore and smoke tests on local Linux.
+3. Establish local HTTPS/WSS and DNS, one versioned health endpoint, MySQL migration and backup tooling, and the REST and WebSocket contracts. Validate builds, migration/restore and smoke tests on local Linux.
 4. Build the first student, teacher and projector shells using the supplied Classroom Studio references and architecture tokens. Review portrait, landscape, accessibility and connection states. Review the foundation gate before work on production auth and classrooms.

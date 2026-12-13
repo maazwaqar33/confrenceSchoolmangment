@@ -22,7 +22,7 @@ type Attendance struct {
 func currentSession(ctx context.Context, tx *sql.Tx, classroomID int64) (Session, error) {
 	session := Session{ClassroomID: classroomID}
 	err := tx.QueryRowContext(ctx, `SELECT id, started_by, started_at FROM classroom_sessions
-		WHERE classroom_id = $1 AND ended_at IS NULL`, classroomID).
+		WHERE active_classroom_id = ?`, classroomID).
 		Scan(&session.ID, &session.StartedBy, &session.StartedAt)
 	return session, err
 }
@@ -55,9 +55,11 @@ func (s *Store) startSession(ctx context.Context, actor, classroomID int64) (Ses
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		session.StartedBy = actor
-		if err := tx.QueryRowContext(ctx, `INSERT INTO classroom_sessions (classroom_id, started_by) VALUES ($1, $2)
-			RETURNING id, started_at`, classroomID, actor).Scan(&session.ID, &session.StartedAt); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO classroom_sessions (classroom_id, started_by) VALUES (?, ?)`, classroomID, actor); err != nil {
+			return err
+		}
+		session, err = currentSession(ctx, tx, classroomID)
+		if err != nil {
 			return err
 		}
 		created = true
@@ -75,14 +77,14 @@ func (s *Store) endSession(ctx context.Context, actor, classroomID, sessionID in
 			return err
 		}
 		var ended sql.NullTime
-		if err := tx.QueryRowContext(ctx, `SELECT ended_at FROM classroom_sessions WHERE classroom_id = $1 AND id = $2`,
+		if err := tx.QueryRowContext(ctx, `SELECT ended_at FROM classroom_sessions WHERE classroom_id = ? AND id = ?`,
 			classroomID, sessionID).Scan(&ended); err != nil {
 			return mapNoRows(err, errNotFound)
 		}
 		if ended.Valid {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE classroom_sessions SET ended_at = CURRENT_TIMESTAMP WHERE id = $1`, sessionID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE classroom_sessions SET ended_at = CURRENT_TIMESTAMP(6) WHERE id = ?`, sessionID); err != nil {
 			return err
 		}
 		return audit(ctx, tx, actor, "session.end", sessionID, classroomID)
@@ -99,15 +101,15 @@ func (s *Store) joinSession(ctx context.Context, actor, classroomID, sessionID i
 			return err
 		}
 		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT TRUE FROM classroom_sessions WHERE classroom_id = $1 AND id = $2 AND ended_at IS NULL`,
+		if err := tx.QueryRowContext(ctx, `SELECT TRUE FROM classroom_sessions WHERE classroom_id = ? AND id = ? AND ended_at IS NULL`,
 			classroomID, sessionID).Scan(&exists); err != nil {
 			return mapNoRows(err, errNotFound)
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO session_attendance (session_id, account_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-			sessionID, actor); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO session_attendance (session_id, account_id) VALUES (?, ?)`,
+			sessionID, actor); err != nil && !errors.Is(uniqueConflict(err), errConflict) {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `SELECT joined_at FROM session_attendance WHERE session_id = $1 AND account_id = $2`,
+		return tx.QueryRowContext(ctx, `SELECT joined_at FROM session_attendance WHERE session_id = ? AND account_id = ?`,
 			sessionID, actor).Scan(&attendance.JoinedAt)
 	})
 	return attendance, err

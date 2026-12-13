@@ -41,11 +41,11 @@ func TestLoginBudget(t *testing.T) {
 	}
 }
 
-func TestPostgreSQLRejectsUnverifiedTCP(t *testing.T) {
-	for _, mode := range []string{"disable", "allow", "prefer", "require", "verify-ca"} {
-		db, err := Open(t.Context(), "postgres://127.0.0.1:1/classroom?sslmode="+mode)
-		if db != nil || err == nil || !(strings.Contains(err.Error(), "verify-full") || strings.Contains(err.Error(), "fallback")) {
-			t.Fatalf("unsafe PostgreSQL mode %s was not rejected before dialing: %v", mode, err)
+func TestMySQLRejectsUnverifiedTCP(t *testing.T) {
+	for _, mode := range []string{"false", "preferred", "skip-verify"} {
+		db, err := Open(t.Context(), "fixture@tcp(127.0.0.1:1)/classroom?tls="+mode, "")
+		if db != nil || err == nil || !strings.Contains(err.Error(), "verified TLS") {
+			t.Fatalf("unsafe MySQL mode %s was not rejected before dialing: %v", mode, err)
 		}
 	}
 }

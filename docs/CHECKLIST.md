@@ -1,0 +1,41 @@
+# Project checklist
+
+Check a gate after its evidence is linked in [Progress](PROGRESS.md). The [architecture roadmap](ARCHITECTURE.md#9-phased-roadmap) defines the approval order and performance targets.
+
+## Phase 0 ? Feasibility
+
+- [x] Run local HTTPS/WSS authorization and synthetic 30-subscriber forwarding checks. [Phase 0 evidence](PHASE-0.md)
+- [x] Exercise Android capture consent, release and portrait/landscape on an emulator. [Progress](PROGRESS.md)
+- [ ] Verify low-RAM and oldest supported Android hardware, real projector latency, Wi-Fi, battery and thermal behavior.
+- [ ] Test managed enrollment, focus mode and recovery on institution-owned hardware.
+- [ ] Verify isolated LAN operation and obtain feasibility sign-off.
+
+## Phase 1 ? Foundation
+
+- [x] Establish repository, architecture decisions and versioned Phase 2 REST contract.
+- [x] Document native Linux installation and offline artifact staging. [Native Linux guide](NATIVE-LINUX.md)
+- [ ] Build shared design tokens, client shells, CI, and the signed offline installer.
+- [ ] Verify an offline install and full service restart on a clean Linux host.
+
+## Phase 2 ? Accounts and classrooms
+
+- [x] Implement accounts, roles, classroom membership, sessions, enrollment, revocation and audit.
+- [x] Run MySQL integration, concurrent operations, restricted grants and HTTPS smoke in the WSL lab. [Progress](PROGRESS.md)
+- [x] Rehearse PostgreSQL import and native MySQL backup/restore with synthetic data. [Progress](PROGRESS.md)
+- [ ] Approve the database cutover and document the matched-host capacity baseline.
+
+## Phases 3?8 ? Classroom features
+
+- [ ] **3 Conference** ? Audio/video, selective subscriptions, track control and adaptive quality on low-end devices.
+- [ ] **4 Projection** ? Teacher and student share, projector receiver and measured glass-to-glass latency.
+- [ ] **5 Documents** ? Authorize downloads, cache documents and synchronize viewing.
+- [ ] **6 Monitoring** ? Verify consent, authorized roster thumbnails, selected view and 30-device capacity.
+- [ ] **7 Whiteboard** ? Synchronize strokes and snapshots, recover on reconnect and persist work.
+- [ ] **8 Quizzes** ? Verify timed delivery, duplicate submissions, reconnect and marking.
+
+## Phases 9?12 ? Validation and release
+
+- [ ] **9 Device policies** ? Test managed focus, browser restrictions and authorized recovery.
+- [ ] **10 Offline** ? Disconnect WAN and verify local runtime, then test LAN-loss caching and reconciliation.
+- [ ] **11 Optimization** ? Profile 30/50-device workloads, latency, frame drops, network, battery and thermal results.
+- [ ] **12 Release** ? Verify licenses, SBOM, vulnerability and secret scans, backup/restore, signed APKs and production readiness review.

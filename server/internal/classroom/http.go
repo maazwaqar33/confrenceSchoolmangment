@@ -16,7 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/go-sql-driver/mysql"
 )
 
 var (
@@ -172,9 +172,9 @@ func (a *api) respondError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, message = 503, "unavailable", errBusy.Error()
 		w.Header().Set("Retry-After", "2")
 	default:
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) {
-			a.logger.Error("request failed", "route", r.Pattern, "sqlstate", pgErr.Code)
+		var dbError *mysql.MySQLError
+		if errors.As(err, &dbError) {
+			a.logger.Error("request failed", "route", r.Pattern, "database_error", dbError.Number)
 		} else {
 			a.logger.Error("request failed", "route", r.Pattern)
 		}

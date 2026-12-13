@@ -38,7 +38,7 @@ type Login struct {
 
 func (s *Store) listAccounts(ctx context.Context, after int64) ([]Account, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, username, role FROM accounts
-		WHERE disabled_at IS NULL AND id > $1 ORDER BY id LIMIT 50`, after)
+		WHERE disabled_at IS NULL AND id > ? ORDER BY id LIMIT 50`, after)
 	if err != nil {
 		return nil, err
 	}
@@ -61,15 +61,22 @@ func (s *Store) Bootstrap(ctx context.Context, username, password string) error 
 	}
 	hash := hashPassword(password)
 	return transact(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(-2)`); err != nil {
+		var schema string
+		if err := tx.QueryRowContext(ctx, `SELECT name FROM schema_migrations
+			WHERE name = 'migrations/001_initial.sql' FOR UPDATE`).Scan(&schema); err != nil {
 			return err
 		}
-		var id int64
-		err := tx.QueryRowContext(ctx, `INSERT INTO accounts (username, role, password_hash)
-			SELECT $1, 'admin', $2 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE role = 'admin')
-			RETURNING id`, username, hash).Scan(&id)
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE role = 'admin')`).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return errConflict
+		}
+		id, err := insertID(ctx, tx, `INSERT INTO accounts (username, role, password_hash)
+			VALUES (?, 'admin', ?)`, username, hash)
 		if err != nil {
-			return uniqueConflict(mapNoRows(err, errConflict))
+			return uniqueConflict(err)
 		}
 		return audit(ctx, tx, id, "account.bootstrap", id, 0)
 	})
@@ -78,8 +85,9 @@ func (s *Store) Bootstrap(ctx context.Context, username, password string) error 
 func (s *Store) createAccount(ctx context.Context, actor int64, username string, role Role, hash string) (Account, error) {
 	account := Account{Username: username, Role: role}
 	err := transact(ctx, s.db, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO accounts (username, role, password_hash)
-			VALUES ($1, $2, $3) RETURNING id`, username, role, hash).Scan(&account.ID)
+		var err error
+		account.ID, err = insertID(ctx, tx, `INSERT INTO accounts (username, role, password_hash)
+			VALUES (?, ?, ?)`, username, role, hash)
 		if err != nil {
 			return uniqueConflict(err)
 		}
@@ -92,7 +100,7 @@ func (s *Store) disableAccount(ctx context.Context, actor, id int64) error {
 	return transact(ctx, s.db, func(tx *sql.Tx) error {
 		var role Role
 		var disabled sql.NullTime
-		err := tx.QueryRowContext(ctx, `SELECT role, disabled_at FROM accounts WHERE id = $1 FOR UPDATE`, id).Scan(&role, &disabled)
+		err := tx.QueryRowContext(ctx, `SELECT role, disabled_at FROM accounts WHERE id = ? FOR UPDATE`, id).Scan(&role, &disabled)
 		if err != nil {
 			return mapNoRows(err, errNotFound)
 		}
@@ -102,10 +110,10 @@ func (s *Store) disableAccount(ctx context.Context, actor, id int64) error {
 		if disabled.Valid {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_at = CURRENT_TIMESTAMP WHERE id = $1`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_at = CURRENT_TIMESTAMP(6) WHERE id = ?`, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM auth_sessions WHERE account_id = $1`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM auth_sessions WHERE account_id = ?`, id); err != nil {
 			return err
 		}
 		return audit(ctx, tx, actor, "account.disable", id, 0)
@@ -116,7 +124,7 @@ func (s *Store) login(ctx context.Context, username, password, dummyHash string)
 	var login Login
 	var stored string
 	err := s.db.QueryRowContext(ctx, `SELECT id, username, role, password_hash
-		FROM accounts WHERE username = $1 AND disabled_at IS NULL`, username).
+		FROM accounts WHERE username = ? AND disabled_at IS NULL`, username).
 		Scan(&login.Account.ID, &login.Account.Username, &login.Account.Role, &stored)
 	if errors.Is(err, sql.ErrNoRows) {
 		verifyPassword(password, dummyHash)
@@ -131,19 +139,24 @@ func (s *Store) login(ctx context.Context, username, password, dummyHash string)
 	token, digest := newCredential(userPrefix)
 	err = transact(ctx, s.db, func(tx *sql.Tx) error {
 		var active int64
-		if err := tx.QueryRowContext(ctx, `SELECT id FROM accounts WHERE id = $1 AND disabled_at IS NULL FOR UPDATE`,
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM accounts WHERE id = ? AND disabled_at IS NULL FOR UPDATE`,
 			login.Account.ID).Scan(&active); err != nil {
 			return mapNoRows(err, errUnauthorized)
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM auth_sessions WHERE account_id = $1 AND (
-			expires_at <= CURRENT_TIMESTAMP OR token_hash IN (
-			SELECT token_hash FROM auth_sessions WHERE account_id = $1 ORDER BY created_at DESC, token_hash OFFSET 7
-		))`, active); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM auth_sessions WHERE account_id = ? AND expires_at <= CURRENT_TIMESTAMP(6)`, active); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO auth_sessions (token_hash, account_id, expires_at)
-			VALUES ($1, $2, CURRENT_TIMESTAMP + INTERVAL '8 hours') RETURNING expires_at`, digest, active).
-			Scan(&login.ExpiresAt)
+		if _, err := tx.ExecContext(ctx, `DELETE s FROM auth_sessions s JOIN (
+			SELECT token_hash FROM auth_sessions WHERE account_id = ?
+			ORDER BY created_at DESC, token_hash LIMIT 18446744073709551615 OFFSET 7
+		) older ON older.token_hash = s.token_hash`, active); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO auth_sessions (token_hash, account_id, expires_at)
+			VALUES (?, ?, CURRENT_TIMESTAMP(6) + INTERVAL 8 HOUR)`, digest, active); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT expires_at FROM auth_sessions WHERE token_hash = ?`, digest).Scan(&login.ExpiresAt)
 	})
 	if err == nil {
 		login.Token = token
@@ -155,12 +168,12 @@ func (s *Store) authenticate(ctx context.Context, digest []byte) (Account, error
 	var account Account
 	err := s.db.QueryRowContext(ctx, `SELECT a.id, a.username, a.role FROM accounts a
 		JOIN auth_sessions s ON s.account_id = a.id
-		WHERE s.token_hash = $1 AND s.expires_at > CURRENT_TIMESTAMP AND a.disabled_at IS NULL`, digest).
+		WHERE s.token_hash = ? AND s.expires_at > CURRENT_TIMESTAMP(6) AND a.disabled_at IS NULL`, digest).
 		Scan(&account.ID, &account.Username, &account.Role)
 	return account, mapNoRows(err, errUnauthorized)
 }
 
 func (s *Store) logout(ctx context.Context, digest []byte) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM auth_sessions WHERE token_hash = $1`, digest)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM auth_sessions WHERE token_hash = ?`, digest)
 	return err
 }

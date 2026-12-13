@@ -16,7 +16,7 @@ Read `docs/ARCHITECTURE.md` before changing code. Architecture choices and targe
 8. Update `docs/PROGRESS.md` with changes, commands, actual results, evidence, blockers and next steps. Prepare a focused Git commit; never push or deploy without authorization.
 
 ## Implementation standards
-- Kotlin and Jetpack Compose for Android; Go modular monolith; React/TypeScript for teacher web; LiveKit SFU; PostgreSQL; local filesystem; WebSocket; Room. Verify current compatible versions and licenses before pinning them.
+- Kotlin and Jetpack Compose for Android; Go modular monolith; React/TypeScript for teacher web; LiveKit SFU; MySQL Community Server; local filesystem; WebSocket; Room. Verify current compatible versions and licenses before pinning them.
 - Proposed Android minSdk 29 (Android 10), subject to Phase 0. Test oldest supported OS, low-RAM physical devices, current stable Android and managed devices. Do not confuse technical compatibility with security-supported production deployment.
 - Keep API contracts versioned; use explicit types, structured errors, migrations, bounded queues, cancellation, timeouts and idempotency where appropriate.
 - Avoid unnecessary microservices, dependencies, background polling and cloud SDKs. Do not introduce infrastructure without a documented justification.
@@ -35,9 +35,9 @@ Follow the design system in `docs/ARCHITECTURE.md`. Tablet-first, responsive, co
 
 ## Verification gates
 - Android: Gradle build, lint, unit tests, Compose UI tests; UI Automator and physical device tests where applicable; Macrobenchmark/Perfetto for performance.
-- Go: formatting, vet, tests, race detector, integration tests against real PostgreSQL; govulncheck.
+- Go: formatting, vet, tests, race detector, integration tests against real MySQL; govulncheck.
 - Web: TypeScript typecheck, lint, Vitest, Testing Library, Playwright and screenshot review.
-- Infrastructure: Compose config validation, integration/smoke tests, backup restore, isolated LAN test with WAN disconnected; Trivy and Gitleaks; license inventory/SBOM.
+- Infrastructure: native Linux service and gateway config validation, integration/smoke tests, backup restore, isolated LAN test with WAN disconnected; Trivy and Gitleaks; license inventory/SBOM.
 - Media: LiveKit load testing and real device glass-to-glass latency, frame drops, packet loss, thermal behavior, bandwidth and CPU/RAM; report median and p95, workload and environment.
 - Never claim tests passed without execution. Never weaken tests or acceptance criteria to hide failures. Mark hardware/environment-dependent checks NOT RUN, with reproduction steps. Do not mark a phase complete with unresolved mandatory gates; report partial completion honestly.
 

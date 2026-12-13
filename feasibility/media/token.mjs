@@ -2,7 +2,9 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const { key, secret } = JSON.parse(readFileSync(new URL('./lab-state/credentials.json', import.meta.url)));
+import { resolve } from 'node:path';
+
+const { key, secret } = JSON.parse(readFileSync(process.env.PHASE0_STATE_DIR ? resolve(process.env.PHASE0_STATE_DIR, 'credentials.json') : new URL('./lab-state/credentials.json', import.meta.url)));
 
 // This signs disposable lab tokens. The product issuer will enforce classroom membership.
 export function token({ signingKey = secret, expiresIn = 60, roomJoin = true, canPublish = false } = {}) {

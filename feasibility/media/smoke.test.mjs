@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { request } from 'node:https';
 import { test } from 'node:test';
 import { token } from './token.mjs';
 
-const origin = new URL(process.env.PHASE0_HTTPS ?? 'https://127.0.0.1:8443');
+const native = process.env.PHASE0_STATE_DIR;
+const origin = new URL(process.env.PHASE0_HTTPS ?? (native ? 'https://127.0.0.1:18443' : 'https://127.0.0.1:8443'));
 assert.equal(origin.protocol, 'https:');
-const ca = readFileSync(new URL('./lab-state/ca.crt', import.meta.url));
+const ca = readFileSync(native ? resolve(native, 'ca.crt') : new URL('./lab-state/ca.crt', import.meta.url));
 
 function get(path, bearer, trustedCa = ca, identityHost) {
     return new Promise((resolve, reject) => {

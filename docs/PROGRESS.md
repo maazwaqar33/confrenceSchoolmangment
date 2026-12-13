@@ -107,3 +107,37 @@ Compared the clean local checkout with GitHub `main`. Both pointed to `dbe3dee58
 The Phase 2 API remains running at `https://127.0.0.1:8444`. The Android feasibility probe is open and connected to the synthetic room at `wss://10.0.2.2:8443` with screen sharing off. The [Phase 0 guide](PHASE-0.md) covers issuing a disposable room token. The [Phase 2 guide](PHASE-2.md) covers the independent accounts and classrooms API.
 
 The physical USB device was unused. Physical Android compatibility, managed-device recovery, real projector latency, battery and temperature, and the WAN-disconnected LAN checks remain open. Reproduce those on the physical bench using the [Phase 0 procedure](PHASE-0.md#reproduce-the-lab).
+
+## December 13, 2026 ? Native Linux and MySQL
+
+**Status:** Phase 2 MySQL and native Linux workflows passed the local lab gates below. Institutional cutover and production verification are open. [Project checklist](CHECKLIST.md) ? [Native Linux guide](NATIVE-LINUX.md) ? [Architecture decision](decisions/0003-native-linux-mysql.md)
+
+- Replaced PostgreSQL with MySQL Community Server and InnoDB in the Phase 2 backend. Preserved the REST contract, roster and device authorization, session idempotency, credential lifetimes and restricted audit writes. Separate schema and API accounts connect on a private Unix socket in the same-host deployment.
+- Added native Linux provisioning, a systemd unit for the Go API and a container-free Nginx/LiveKit lab. Docker is optional for reproducing prior evidence. The old PostgreSQL lab remains available as a rollback source.
+- Added a read-only PostgreSQL export and a transactional MySQL import for existing Phase 2 databases. Expanded Git ignore rules for MySQL DSNs, client option files, exports and backups.
+
+| Check | Observed result |
+| --- | --- |
+| Go build, formatting, vet, unit tests and module verification | Passed. Built the backend for Windows and Linux with Go 1.27.5. |
+| Linux `go -C server test -race -count=1 -v ./...` with real MySQL | Passed on Ubuntu 24.04 WSL with MySQL Community 8.0.46. Covered concurrent start and enrollment, expiry and revocation, login credential cap, rejected unsafe TCP TLS modes and denied audit deletion by the runtime account. Schema application was repeatable. |
+| `node deployment/phase2/smoke.mjs` | Passed on the native WSL API at `https://127.0.0.1:18444`. MySQL used only the private socket. |
+| Native Nginx config and `node --test feasibility/media/smoke.test.mjs` | Passed. Nine TLS, WebSocket and authorization checks on `https://127.0.0.1:18443`. Verified the upstream checksum of the Linux LiveKit 1.14.0 artifact. |
+| Phase 2 PostgreSQL cutover rehearsal | Imported 297 synthetic rows across all nine data tables into a fresh MySQL schema. Repeat import against the populated schema failed at the empty-target guard. UTF-8 export produced the same SQL from the unchanged source. The legacy lab was preserved. |
+| MySQL logical backup and restore | A single-transaction dump restored into a separate schema on the isolated instance. Ordered row data matched across all populated tables. |
+| Dependency and secret checks | `govulncheck` reported no reachable Go vulnerabilities. The Trivy CycloneDX SBOM listed six backend components and zero vulnerabilities in the cached scan. Reviewed MPL-2.0 for the Go MySQL driver and BSD-3-Clause for its Go supporting modules. MySQL Community Server uses GPL-2.0. Git ignore checks passed, and Gitleaks found no secrets in the staged change or existing history. Production package and artifact security approval remains open. |
+
+### Local performance
+
+The same Node HTTPS smoke workload was run against the retained Windows API plus PostgreSQL lab and the native Ubuntu WSL API plus MySQL. These are single development runs on the same workstation. Database transport, server OS, warm-up and concurrent workloads differ.
+
+| Operation | Samples | PostgreSQL median / p95 | MySQL median / p95 |
+| --- | ---: | ---: | ---: |
+| Login | 4 | 100.98 / 392.80 ms | 26.61 / 41.23 ms |
+| Active-session read | 30 | 6.35 / 27.36 ms | 3.10 / 11.13 ms |
+| Idempotent attendance | 30 | 4.77 / 7.49 ms | 2.55 / 3.19 ms |
+
+Native LiveKit forwarded one synthetic H.264 track to all 30 subscribers for 55 seconds with 40.7 Mbps aggregate receive bitrate, 0% reported packet loss and zero subscriber errors. The original container lab recorded 39.8 Mbps with the same number of subscriptions and no reported loss. Near the end of the native workload, seven one-second process samples gave a median of 14% and p95 of 16% of one logical core. LiveKit process RSS was 158 MiB, compared with 89 MiB before the run. The earlier container sample used working set, so it cannot establish a memory saving against process RSS. MySQL RSS was approximately 427?428 MiB with a 64 MiB InnoDB buffer pool during the WSL samples. The Go API process RSS was 56 MiB. A matched-host comparison remains open.
+
+### Open checks
+
+MySQL 8.4 LTS package validation, positive verified MySQL TCP TLS, institution server installation and systemd restart, isolated WAN-disconnect, independent-host backup restore and production package vulnerability review were not run. Use the [native Linux guide](NATIVE-LINUX.md) for these checks. No Android UI changed in this task. Native media on a physical device, Wi-Fi frame drops, projector latency, battery and thermal measurements remain open under the [Phase 0 procedure](PHASE-0.md#reproduce-the-lab). The native test services used alternate ports while the previous lab was available.

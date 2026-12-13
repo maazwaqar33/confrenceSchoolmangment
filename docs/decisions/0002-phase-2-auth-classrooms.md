@@ -1,5 +1,7 @@
 # Phase 2 accounts and classroom access
 
+The [native Linux and MySQL decision](0003-native-linux-mysql.md) supersedes this record?s database and deployment choices.
+
 The owner approved Phase 2 after reviewing the feasibility handoff. The physical Phase 0 gates remain open. This work adds the Go service, a PostgreSQL migration and a local test deployment needed by Phase 2. Shared client shells, general CI and the remaining Phase 1 foundation are still pending.
 
 1. Run the backend over verified local HTTPS and connect to PostgreSQL with hostname verification or a local Unix socket. Separate the schema owner from the API login. Keep one Go process and one PostgreSQL instance.

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Agent, request } from 'node:https';
 
 const origin = new URL(process.env.PHASE2_API_ORIGIN ?? 'https://127.0.0.1:8444');
 assert.equal(origin.protocol, 'https:');
-const lab = name => new URL(`./lab-state/${name}`, import.meta.url);
+const lab = name => process.env.PHASE2_STATE_DIR ? resolve(process.env.PHASE2_STATE_DIR, name)
+    : new URL(`../native-linux/lab-state/${name}`, import.meta.url);
 const agent = new Agent({ ca: readFileSync(lab('ca.crt')), keepAlive: true, maxSockets: 8 });
 
 async function call(method, path, { token, body, status = 200 } = {}) {

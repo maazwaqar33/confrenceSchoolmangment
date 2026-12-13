@@ -1,0 +1,22 @@
+[Unit]
+Description=Classroom Studio Phase 2 API
+After=mysql.service
+Requires=mysql.service
+
+[Service]
+User=classroom
+Group=classroom
+Environment=CLASSROOM_ADDR=127.0.0.1:8444
+Environment=CLASSROOM_MYSQL_DSN_FILE=/etc/classroom/api.dsn
+Environment=CLASSROOM_TLS_CERT=/etc/classroom/api.crt
+Environment=CLASSROOM_TLS_KEY=/etc/classroom/api.key
+ExecStart=/usr/local/bin/classroom serve
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

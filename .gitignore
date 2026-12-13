@@ -3,6 +3,12 @@
 .phase2-tools/
 **/lab-state/
 *.pgdump
+*.mysqldump
+*.mysql-import.sql
+*.pg-export.jsonl
+*.dsn
+.my.cnf
+mysql-client.cnf
 
 # Build and machine-specific settings
 **/.gradle/

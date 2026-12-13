@@ -54,10 +54,10 @@ func (a testAPI) call(method, path, token string, body any, out any) (int, error
 	return response.StatusCode, err
 }
 
-func TestPostgreSQLClassroomLifecycle(t *testing.T) {
-	ownerURL, apiURL := os.Getenv("PHASE2_TEST_OWNER_URL"), os.Getenv("PHASE2_TEST_API_URL")
+func TestMySQLClassroomLifecycle(t *testing.T) {
+	ownerURL, apiURL := os.Getenv("PHASE2_TEST_OWNER_DSN_FILE"), os.Getenv("PHASE2_TEST_API_DSN_FILE")
 	if ownerURL == "" || apiURL == "" {
-		t.Skip("set both Phase 2 test database URLs to use the disposable PostgreSQL lab")
+		t.Skip("set both Phase 2 test DSN file paths to use the disposable MySQL lab")
 	}
 	if ownerURL == apiURL {
 		t.Fatal("test requires separate owner and API database credentials")
@@ -67,7 +67,16 @@ func TestPostgreSQLClassroomLifecycle(t *testing.T) {
 		t.Fatal("test could not read the lab bootstrap password file")
 	}
 	ctx := t.Context()
-	owner, err := Open(ctx, ownerURL)
+	ownerDSN, err := os.ReadFile(ownerURL)
+	if err != nil {
+		t.Fatal("could not read schema account DSN file")
+	}
+	apiDSN, err := os.ReadFile(apiURL)
+	if err != nil || bytes.Equal(bytes.TrimSpace(ownerDSN), bytes.TrimSpace(apiDSN)) {
+		t.Fatal("test requires a readable, distinct API DSN")
+	}
+	ca := os.Getenv("CLASSROOM_MYSQL_CA_FILE")
+	owner, err := Open(ctx, strings.TrimSpace(string(ownerDSN)), ca)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +89,7 @@ func TestPostgreSQLClassroomLifecycle(t *testing.T) {
 	if err := owner.Bootstrap(ctx, "admin", strings.TrimRight(string(password), "\r\n")); err != nil && !errors.Is(err, errConflict) {
 		t.Fatal(err)
 	}
-	store, err := Open(ctx, apiURL)
+	store, err := Open(ctx, strings.TrimSpace(string(apiDSN)), ca)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,8 +233,8 @@ func TestPostgreSQLClassroomLifecycle(t *testing.T) {
 	call("POST", redeem, student.Token, input(old.Code), 404, nil)
 	call("POST", redeem, outsider.Token, input(enrollment.Code), 404, nil)
 	call("POST", redeem, teacher.Token, input(enrollment.Code), 403, nil)
-	if _, err := owner.db.ExecContext(ctx, `UPDATE enrollment_codes SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute'
-		WHERE classroom_id = $1 AND student_id = $2`, classA.ID, student.Account.ID); err != nil {
+	if _, err := owner.db.ExecContext(ctx, `UPDATE enrollment_codes SET expires_at = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE
+		WHERE classroom_id = ? AND student_id = ?`, classA.ID, student.Account.ID); err != nil {
 		t.Fatal(err)
 	}
 	call("POST", redeem, student.Token, input(enrollment.Code), 404, nil)
@@ -285,16 +294,32 @@ func TestPostgreSQLClassroomLifecycle(t *testing.T) {
 	call("POST", v1+"/auth/logout", teacher.Token, nil, 204, nil)
 	call("GET", v1+"/auth/me", teacher.Token, nil, 401, nil)
 	expired, _ := hashCredential(display.Token, userPrefix)
-	if _, err := owner.db.ExecContext(ctx, `UPDATE auth_sessions SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute'
-		WHERE token_hash = $1`, expired); err != nil {
+	if _, err := owner.db.ExecContext(ctx, `UPDATE auth_sessions SET expires_at = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE
+		WHERE token_hash = ?`, expired); err != nil {
 		t.Fatal(err)
 	}
 	call("GET", v1+"/auth/me", display.Token, nil, 401, nil)
 
+	// The MySQL pruning query must evict the oldest credential at the cap.
+	var newest Login
+	for range 8 {
+		newest, err = store.login(ctx, outsider.Account.Username, fixturePassword, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	call("GET", v1+"/auth/me", outsider.Token, nil, 401, nil)
+	call("GET", v1+"/auth/me", newest.Token, nil, 200, nil)
+	var userSessions int
+	if err := owner.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM auth_sessions WHERE account_id = ?`,
+		outsider.Account.ID).Scan(&userSessions); err != nil || userSessions != 8 {
+		t.Fatalf("expected eight retained credentials, got %d (error %v)", userSessions, err)
+	}
+
 	var startsLogged, endsLogged, devicesLogged, revokesLogged int
-	if err := owner.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE action = 'session.start'),
-		count(*) FILTER (WHERE action = 'session.end'), count(*) FILTER (WHERE action = 'device.enroll'),
-		count(*) FILTER (WHERE action = 'device.revoke') FROM audit_events WHERE classroom_id = $1`, classA.ID).
+	if err := owner.db.QueryRowContext(ctx, `SELECT SUM(action = 'session.start'),
+		SUM(action = 'session.end'), SUM(action = 'device.enroll'),
+		SUM(action = 'device.revoke') FROM audit_events WHERE classroom_id = ?`, classA.ID).
 		Scan(&startsLogged, &endsLogged, &devicesLogged, &revokesLogged); err != nil {
 		t.Fatal(err)
 	}

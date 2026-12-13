@@ -33,7 +33,11 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 	}
 	startup, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	store, err := classroom.Open(startup, os.Getenv("CLASSROOM_DATABASE_URL"))
+	dsn, err := os.ReadFile(os.Getenv("CLASSROOM_MYSQL_DSN_FILE"))
+	if err != nil {
+		return errors.New("CLASSROOM_MYSQL_DSN_FILE must point to a readable MySQL connection file")
+	}
+	store, err := classroom.Open(startup, strings.TrimRight(string(dsn), "\r\n"), os.Getenv("CLASSROOM_MYSQL_CA_FILE"))
 	if err != nil {
 		return err
 	}
@@ -49,7 +53,7 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 		return store.Bootstrap(startup, args[1], password)
 	default:
 		if err := store.Ready(startup); err != nil {
-			return errors.New("run classroom migrate as the schema owner before serving")
+			return errors.New("run classroom migrate with the schema account before serving")
 		}
 		return serve(ctx, logger, store)
 	}

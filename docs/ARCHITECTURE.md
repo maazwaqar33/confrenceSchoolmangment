@@ -12,11 +12,11 @@ Native Android students on physical tablets/phones; teacher web dashboard; brows
 | FR-03 | Live student screen monitoring | Authorized thumbnails, selected live WebRTC view |
 | FR-04 | Teacher/student screen broadcasting | WebRTC desktop/Android capture, projector receiver |
 | FR-05 | Content delivery/file sharing | Authorized local HTTP delivery, cache and resumable downloads |
-| FR-06 | Central document repository | Local files, PostgreSQL metadata, versions, quotas and permissions |
+| FR-06 | Central document repository | Local files, MySQL metadata, versions, quotas and permissions |
 | FR-07 | Interactive whiteboard | Vector stroke synchronization, annotation, snapshots and export |
 | FR-08 | Screen lock/remote control | Managed focus mode, permitted classroom commands, supported remote assistance |
 | FR-09 | Browser/website control | Managed WebView, allowlists and device policies |
-| FR-10 | Local/on-premises deployment | Linux, Docker Compose, local TLS/DNS |
+| FR-10 | Local/on-premises deployment | Native Linux services, local TLS/DNS |
 | FR-11 | Offline classroom operation | LAN-only core operations; cache and reconcile when LAN unavailable |
 | FR-12 | Android student app | Native Kotlin, tablet-first adaptive UI |
 
@@ -29,9 +29,9 @@ Native Android students on physical tablets/phones; teacher web dashboard; brows
 | Backend | Go modular monolith, REST/OpenAPI, WebSocket |
 | Web | React, TypeScript, Vite, Tailwind/shadcn-ui as appropriate, PDF.js |
 | Whiteboard | Native Canvas and shared vector protocol; evaluate Konva.js/Excalidraw for web |
-| Storage | PostgreSQL, local SSD filesystem; Android Room and app-private files |
+| Storage | MySQL, local SSD filesystem; Android Room and app-private files |
 | Gateway | Nginx, institutional CA (e.g. step-ca), local DNS |
-| Deployment | Linux, Docker Engine/Compose; optional Forgejo and local CI |
+| Deployment | Native Linux packages and systemd services; optional Compose labs, Forgejo and local CI |
 | Observability | Structured logs, Prometheus/node_exporter, optional Grafana, pprof |
 
 Pin versions and verify licenses, SDK requirements, release/support status and transitive dependencies in Phase 0. Avoid Moodle, Nextcloud, Redis, Kubernetes, additional media servers and unnecessary services initially. Compare alternatives only if baseline fails. No dedicated GPU for ordinary SFU forwarding.
@@ -43,7 +43,7 @@ flowchart TD
   A[Native Android students] --> G
   P[Projector web receiver] --> G
   G --> B[Go application API and WebSocket]
-  B --> D[(PostgreSQL)]
+  B --> D[(MySQL)]
   B --> F[Local file storage]
   B --> M[LiveKit token and room control]
   T <--> M
@@ -53,7 +53,7 @@ flowchart TD
 ```
 Media uses direct negotiated WebRTC transport to the local media service, not HTTP proxying of arbitrary UDP. Application gateway serves HTTPS/WSS and media signaling as configured. Teacher server checks classroom membership before issuing scoped tokens. Restrict monitoring subscriptions to the authorized teacher, not other students; validate media access enforcement in feasibility. Use separate rooms/tracks or server-enforced subscription permissions as needed. A projector receives only the authorized presentation.
 
-Backend modules: auth, users, classrooms, sessions, conference, projection, monitoring, documents, whiteboard, quizzes, devices, audit. Store relational metadata and audit records in PostgreSQL; file bytes in protected storage. Define versioned REST and WebSocket contracts, event IDs, sequence numbers, acknowledgments, snapshots and reconnect recovery. Separate transient media state from durable learning data. Use local server time for timed activities and synchronized playback.
+Backend modules: auth, users, classrooms, sessions, conference, projection, monitoring, documents, whiteboard, quizzes, devices, audit. Store relational metadata and audit records in MySQL; file bytes in protected storage. Define versioned REST and WebSocket contracts, event IDs, sequence numbers, acknowledgments, snapshots and reconnect recovery. Separate transient media state from durable learning data. Use local server time for timed activities and synchronized playback.
 
 ## 4. Android compatibility and management
 Proposed minSdk 29 (Android 10); verify dependency support before committing. Test API 29, 30, 31/32, 33, 34, 35, 36 and latest stable release (verify current SDK). Use latest validated stable compile/target SDK. Recommend security-supported Android 14+ for production subject to OEM update status; older OS compatibility is not a security approval.
@@ -103,9 +103,9 @@ Working visual identity: Classroom Studio (placeholder, not final branding).
 Validate actual foreground/background combinations for WCAG 2.2 AA where applicable; do not assume palette alone guarantees contrast. Use local Inter/system fonts, light default, dark option, consistent spacing and typography. Tablet landscape/portrait and phone adaptation; Android 48dp targets; keyboard and screen reader support. Teacher dashboard: connection summary, one-screen actions (broadcast, focus, file share, conference, whiteboard, quiz), student grid and selected view. Student home: active lesson, join action, documents, conference, whiteboard, quiz, sharing and offline files. Persistent connection/capture indicators; loading, empty, error and reconnect states. One click join after login; two clicks broadcast or existing quiz excluding consent; three for file sharing; student screen via thumbnail. Confirm sensitive actions appropriately. Inspect rendered interfaces on actual screen sizes.
 
 ## 8. Deployment and testing
-Initial prototype: 8 cores, 16 GB RAM, 512 GB SSD, 1 Gbps wired server uplink, managed dual-band Wi-Fi 6 AP; no GPU. Test 4 cores/8 GB after baseline; size production by measured concurrent classrooms and storage. Docker Compose with pinned images, health checks, persistent volumes, local DNS/TLS, backups, restore and signed local APK distribution. Runtime offline; stage build dependencies/images for offline installation when required.
+Initial prototype: 8 cores, 16 GB RAM, 512 GB SSD, 1 Gbps wired server uplink, managed dual-band Wi-Fi 6 AP; no GPU. Test 4 cores/8 GB after baseline; size production by measured concurrent classrooms and storage. Native MySQL Community Server and Nginx packages, a standalone LiveKit binary and the systemd-managed Go API. Use a local MySQL socket, disk-backed data, local DNS/TLS, health checks, backups, restore and signed local APK distribution. Stage signed packages and build artifacts for offline installation. Compose can reproduce historical labs. See the [native Linux guide](NATIVE-LINUX.md) and [decision record](decisions/0003-native-linux-mysql.md).
 
-Testing: Android JUnit/Compose UI/UI Automator/Perfetto/Macrobenchmark; Go test/vet/race/Testcontainers/pprof; React TypeScript/Vitest/Playwright; k6 HTTP and LiveKit load tools; Trivy, Gitleaks, govulncheck, OWASP ZAP as appropriate. Test real low-end/midrange/current/managed Android, emulator, desktop teacher, projector, production-like LAN and isolated WAN-disconnected LAN. Test reconnect, permissions, unauthorized cross-class access, simultaneous broadcasts, heat and battery, backup restore and policy recovery.
+Testing: Android JUnit/Compose UI/UI Automator/Perfetto/Macrobenchmark; Go test/vet/race/pprof with native MySQL integration tests; React TypeScript/Vitest/Playwright; k6 HTTP and LiveKit load tools; Trivy, Gitleaks, govulncheck, OWASP ZAP as appropriate. Test real low-end/midrange/current/managed Android, emulator, desktop teacher, projector, production-like LAN and isolated WAN-disconnected LAN. Test reconnect, permissions, unauthorized cross-class access, simultaneous broadcasts, heat and battery, backup restore and policy recovery.
 
 ## 9. Phased roadmap
 | Phase | Deliverables | Exit gate |
@@ -147,7 +147,7 @@ Measure median/p95, hardware, workload, codec, resolution, network conditions an
 Diagnostic mode: independently toggle audio, video, projection, thumbnails, selected live view, document sync, whiteboard, quizzes, device management and recording before/during sessions when safe. Do not disable security checks. Record CPU/RAM, network, frame rate/drop, codec timing, packet loss, glass-to-glass latency (external camera/timecode), battery/thermal and before/after results.
 
 ## 11. Repository and agent handoff
-Root AGENTS.md, README, LICENSE (owner selects license), SECURITY.md; apps/android, apps/teacher-web, apps/display-receiver; server/cmd, server/internal modules, migrations; contracts/openapi and websocket; deployment/; design/; tests/; scripts/; docs/PROGRESS.md and decisions/. Create further documents as needed, not empty scaffolding for its own sake. Phase 0 must produce actual evidence or clearly mark unavailable physical tests. Do not start subsequent phases automatically.
+Root AGENTS.md, README, LICENSE (owner selects license), SECURITY.md; apps/android, apps/teacher-web, apps/display-receiver; server/cmd, server/internal modules, migrations; contracts/openapi and websocket; deployment/; design/; tests/; scripts/; docs/PROGRESS.md, [project checklist](CHECKLIST.md) and decisions/. Create further documents as needed, not empty scaffolding for its own sake. Phase 0 must produce actual evidence or clearly mark unavailable physical tests. Do not start subsequent phases automatically.
 
 ## 12. Unresolved decisions
 Exact minimum supported tablet, SDK/library versions/licenses, real performance capacity, OEM remote-assistance capabilities, local certificate enrollment, production security-support policy, final branding and product license remain subject to feasibility/human approval. Full remote touch control is not guaranteed on arbitrary Android. Proposed targets and stack are not experimentally verified. Official references for validation: https://docs.livekit.io/ ; https://developer.android.com/media/grow/media-projection ; https://developer.android.com/work/dpc/dedicated-devices ; https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode ; https://developer.android.com/jetpack/androidx/releases ; https://developers.openai.com/codex/ ; https://github.com/affaan-m/ECC .

@@ -1,3 +1,4 @@
+# Legacy PostgreSQL lab. Use revision dbe3dee to regenerate the original credentials.
 name: classroom-studio-phase2
 
 services:
