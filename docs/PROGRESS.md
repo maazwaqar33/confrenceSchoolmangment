@@ -90,3 +90,20 @@ The warmed API process had a 77.02 MiB working set before the 0.61-second smoke 
 Expanded `.gitignore` coverage for local environment files, database password files, private keys, signing stores and lab database dumps. Generated lab state and tool output remain ignored. Verified that environment examples, Compose files and SQL migrations can still be tracked.
 
 Before publication, Gitleaks 8.30.1 found no secrets in the reachable project history. An independent Git object check found no copies of the local generated credentials, PEM private keys, or private lab artifact paths. Reviewed the checked-in emulator screenshots and verified they contained no embedded text or EXIF metadata.
+
+## December 13, 2026 — Resume latest GitHub code on the emulator
+
+Compared the clean local checkout with GitHub `main`. Both pointed to `dbe3dee58eda76e61aa9b8871b4797ec7550b86d`. Reviewed the six Markdown files and the four checked-in Android evidence images under `docs`. All 15 local Markdown links resolved. Gitleaks found no secrets across the three commits at the tested revision.
+
+| Check | Observed result |
+| --- | --- |
+| Phase 2 offline build, `go vet`, PostgreSQL integration tests, `go mod verify` and Linux `go test -race` | Passed. The Windows executable identifies the tested GitHub revision and records `vcs.modified=false`. The resumed PostgreSQL service reported healthy. |
+| Phase 2 `node deployment/phase2/smoke.mjs` and HTTPS readiness | Passed. Login, session access, attendance, enrollment, replay denial, revocation and logout worked through the standalone API. The trusted request to `/healthz` returned HTTP 200. |
+| Phase 0 Compose, Nginx and `node --test feasibility/media/smoke.test.mjs` | Passed. Nine TLS, WebSocket and authorization checks passed with the media lab bound to loopback. |
+| Android Gradle build, lint and connected Compose test | Passed on `emulator-5554`, Android 16/API 36. Lint reported zero errors and six warnings. The JVM unit-test task had no sources. One Compose test passed with zero failures or skips. |
+| Android capture consent and release | Declining the system dialog kept sharing off. Granting consent for the synthetic app window displayed the Android capture indicator and published a `SCREEN_SHARE` track. After tapping Stop sharing, the app showed sharing off and LiveKit removed the track. The first room-inspection helper timed out. The retry used the existing gateway's HTTP client on the private Docker network. |
+| Android rendered layouts | Inspected the focused app in portrait at 1080×2400 and landscape at 2400×1080. This run’s screenshots are stored locally under the ignored `.phase0-tools/resume-2026-12-13/` directory. |
+
+The Phase 2 API remains running at `https://127.0.0.1:8444`. The Android feasibility probe is open and connected to the synthetic room at `wss://10.0.2.2:8443` with screen sharing off. The [Phase 0 guide](PHASE-0.md) covers issuing a disposable room token. The [Phase 2 guide](PHASE-2.md) covers the independent accounts and classrooms API.
+
+The physical USB device was unused. Physical Android compatibility, managed-device recovery, real projector latency, battery and temperature, and the WAN-disconnected LAN checks remain open. Reproduce those on the physical bench using the [Phase 0 procedure](PHASE-0.md#reproduce-the-lab).
