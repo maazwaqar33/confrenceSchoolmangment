@@ -64,6 +64,7 @@ func NewHandler(store *Store, logger *slog.Logger, conference *Conference) http.
 	mux.HandleFunc("DELETE /api/v1/classrooms/{classroomID}/sessions/{sessionID}", a.user("", a.endSession))
 	mux.HandleFunc("PUT /api/v1/classrooms/{classroomID}/sessions/{sessionID}/attendance/me", a.user("", a.joinSession))
 	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/sessions/{sessionID}/conference-token", a.user("", a.conferenceJoin))
+	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/sessions/{sessionID}/projection-token", a.user("", a.projectionJoin))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()

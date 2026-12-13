@@ -85,7 +85,7 @@ func serve(ctx context.Context, logger *slog.Logger, store *classroom.Store) err
 	if cert == "" || key == "" {
 		return errors.New("CLASSROOM_TLS_CERT and CLASSROOM_TLS_KEY are required")
 	}
-	conference, err := classroom.OpenConference(os.Getenv("CLASSROOM_LIVEKIT_URL"), os.Getenv("CLASSROOM_LIVEKIT_CREDENTIALS_FILE"))
+	conference, err := classroom.OpenConference(os.Getenv("CLASSROOM_LIVEKIT_URL"), os.Getenv("CLASSROOM_LIVEKIT_CREDENTIALS_FILE"), os.Getenv("CLASSROOM_PROJECTION_LAB") == "1")
 	if err != nil {
 		return err
 	}

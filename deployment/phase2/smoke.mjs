@@ -11,7 +11,9 @@ const lab = name => process.env.PHASE2_STATE_DIR ? resolve(process.env.PHASE2_ST
 const agent = new Agent({ ca: readFileSync(lab('ca.crt')), keepAlive: true, maxSockets: 8 });
 const conferenceURL = process.env.PHASE3_LIVEKIT_URL;
 const conferenceCAFile = process.env.PHASE3_LIVEKIT_CA_FILE;
+const testProjection = process.env.PHASE4_PROJECTION === '1';
 assert.equal(Boolean(conferenceURL), Boolean(conferenceCAFile), 'Set both conference smoke settings');
+if (testProjection) assert.ok(conferenceURL, 'Set LiveKit WSS and CA settings to test projection');
 
 async function call(method, path, { token, body, status = 200, noStore = false } = {}) {
     const payload = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
@@ -106,7 +108,9 @@ try {
     assert.equal(duplicate.id, session.id);
     await call('GET', active, { token: outsiderToken, status: 404 });
     const conference = `${root}/sessions/${session.id}/conference-token`;
+    const projection = `${root}/sessions/${session.id}/projection-token`;
     const conferenceTimes = [];
+    let displayToken;
     if (conferenceURL) {
         await call('POST', conference, { status: 401 });
         await call('POST', conference, { token: outsiderToken, status: 404 });
@@ -119,6 +123,16 @@ try {
             const started = performance.now();
             await call('POST', conference, { token: studentToken });
             conferenceTimes.push(performance.now() - started);
+        }
+    }
+    if (testProjection) {
+        const display = await create('/accounts', { username: `display-${suffix}`, password: fixturePassword, role: 'display' });
+        await call('PUT', `${root}/members/${display.id}`, { token: admin, status: 204 });
+        displayToken = await logIn(display.username, fixturePassword);
+        await call('POST', projection, { token: studentToken, status: 403 });
+        await call('POST', conference, { token: displayToken, status: 403 });
+        for (const token of [teacherToken, displayToken]) {
+            await joinSignaling(await call('POST', projection, { token, noStore: true }));
         }
     }
     const join = `${root}/sessions/${session.id}/attendance/me`;
@@ -154,7 +168,11 @@ try {
     await call('DELETE', `${root}/sessions/${session.id}`, { token: teacherToken, status: 204 });
     await call('GET', active, { token: studentToken, status: 404 });
     if (conferenceURL) await call('POST', conference, { token: studentToken, status: 404 });
-    for (const token of [teacherToken, studentToken, outsiderToken, admin]) {
+    if (testProjection) {
+        await call('POST', projection, { token: teacherToken, status: 404 });
+        await call('POST', projection, { token: displayToken, status: 404 });
+    }
+    for (const token of [teacherToken, studentToken, outsiderToken, admin, displayToken].filter(Boolean)) {
         await call('POST', `${v1}/auth/logout`, { token, status: 204 });
         await call('GET', `${v1}/auth/me`, { token, status: 401 });
     }
@@ -172,6 +190,7 @@ try {
         console.log('Conference HTTPS and LiveKit WSS smoke passed for the assigned teacher and student.');
         summary('Conference credential', conferenceTimes);
     }
+    if (testProjection) console.log('Projection access passed for the assigned teacher and display.');
 } finally {
     agent.destroy();
 }

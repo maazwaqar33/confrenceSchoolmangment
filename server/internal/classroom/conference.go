@@ -1,8 +1,10 @@
 package classroom
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -19,9 +21,10 @@ import (
 const conferenceTokenLifetime = time.Minute
 
 type Conference struct {
-	url    string
-	key    string
-	secret []byte
+	url           string
+	key           string
+	secret        []byte
+	projectionLab bool
 }
 
 type ConferenceJoin struct {
@@ -30,8 +33,8 @@ type ConferenceJoin struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-func OpenConference(address, credentialsFile string) (*Conference, error) {
-	if address == "" && credentialsFile == "" {
+func OpenConference(address, credentialsFile string, projectionLab bool) (*Conference, error) {
+	if address == "" && credentialsFile == "" && !projectionLab {
 		return nil, nil
 	}
 	u, err := url.Parse(address)
@@ -55,36 +58,34 @@ func OpenConference(address, credentialsFile string) (*Conference, error) {
 		strings.TrimSpace(credentials.Key) != credentials.Key || strings.TrimSpace(credentials.Secret) != credentials.Secret {
 		return nil, errors.New("invalid LiveKit credentials file")
 	}
-	return &Conference{url: u.Scheme + "://" + u.Host, key: credentials.Key, secret: []byte(credentials.Secret)}, nil
+	return &Conference{url: u.Scheme + "://" + u.Host, key: credentials.Key, secret: []byte(credentials.Secret), projectionLab: projectionLab}, nil
 }
 
-func (c *Conference) issue(classroomID, sessionID, accountID int64, now time.Time) (ConferenceJoin, error) {
-	room := c.identifier(fmt.Sprintf("classroom-conference-room-v1:%d:%d", classroomID, sessionID))
-	identity := c.identifier(fmt.Sprintf("classroom-conference-participant-v1:%d:%d:%d", classroomID, sessionID, accountID))
+type videoGrant struct {
+	Room              string   `json:"room"`
+	RoomJoin          bool     `json:"roomJoin"`
+	CanSubscribe      bool     `json:"canSubscribe"`
+	CanPublish        bool     `json:"canPublish"`
+	CanPublishData    bool     `json:"canPublishData"`
+	CanPublishSources []string `json:"canPublishSources,omitempty"`
+}
+
+func (c *Conference) issue(classroomID, sessionID, accountID int64, purpose string, grant videoGrant, now time.Time) (ConferenceJoin, error) {
+	grant.Room = c.identifier(fmt.Sprintf("classroom-%s-room-v1:%d:%d", purpose, classroomID, sessionID))
+	grant.RoomJoin = true
+	identity := c.identifier(fmt.Sprintf("classroom-%s-participant-v1:%d:%d:%d", purpose, classroomID, sessionID, accountID))
 	expires := now.UTC().Truncate(time.Second).Add(conferenceTokenLifetime)
 
 	// LiveKit treats omitted publish and data permissions as allowed.
 	claims := struct {
-		Issuer    string `json:"iss"`
-		Subject   string `json:"sub"`
-		NotBefore int64  `json:"nbf"`
-		Expires   int64  `json:"exp"`
-		Video     struct {
-			Room              string   `json:"room"`
-			RoomJoin          bool     `json:"roomJoin"`
-			CanSubscribe      bool     `json:"canSubscribe"`
-			CanPublish        bool     `json:"canPublish"`
-			CanPublishData    bool     `json:"canPublishData"`
-			CanPublishSources []string `json:"canPublishSources"`
-		} `json:"video"`
+		Issuer    string     `json:"iss"`
+		Subject   string     `json:"sub"`
+		NotBefore int64      `json:"nbf"`
+		Expires   int64      `json:"exp"`
+		Video     videoGrant `json:"video"`
 	}{
-		Issuer: c.key, Subject: identity, NotBefore: now.Add(-5 * time.Second).Unix(), Expires: expires.Unix(),
+		Issuer: c.key, Subject: identity, NotBefore: now.Add(-5 * time.Second).Unix(), Expires: expires.Unix(), Video: grant,
 	}
-	claims.Video.Room = room
-	claims.Video.RoomJoin = true
-	claims.Video.CanSubscribe = true
-	claims.Video.CanPublish = true
-	claims.Video.CanPublishSources = []string{"camera", "microphone"}
 
 	body, err := json.Marshal(claims)
 	if err != nil {
@@ -106,6 +107,20 @@ func (c *Conference) identifier(message string) string {
 	return hex.EncodeToString(c.mac(message)[:16])
 }
 
+type mediaSessionQueryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func checkMediaSession(ctx context.Context, db mediaSessionQueryer, classroomID, sessionID int64, actor Account) error {
+	var id int64
+	err := db.QueryRowContext(ctx, `SELECT s.id FROM classroom_sessions s
+		JOIN classroom_members m ON m.classroom_id = s.classroom_id
+		JOIN accounts a ON a.id = m.account_id
+		WHERE s.id = ? AND s.active_classroom_id = ? AND a.id = ?
+			AND a.role = ? AND a.disabled_at IS NULL`, sessionID, classroomID, actor.ID, actor.Role).Scan(&id)
+	return mapNoRows(err, errNotFound)
+}
+
 func (a *api) conferenceJoin(w http.ResponseWriter, r *http.Request, actor Account) error {
 	if actor.Role != Teacher && actor.Role != Student {
 		return errForbidden
@@ -114,21 +129,54 @@ func (a *api) conferenceJoin(w http.ResponseWriter, r *http.Request, actor Accou
 	if err != nil {
 		return err
 	}
-	var id int64
-	err = a.store.db.QueryRowContext(r.Context(), `SELECT s.id FROM classroom_sessions s
-		JOIN classroom_members m ON m.classroom_id = s.classroom_id
-		JOIN accounts a ON a.id = m.account_id
-		WHERE s.id = ? AND s.active_classroom_id = ? AND a.id = ?
-			AND a.role IN ('teacher', 'student') AND a.disabled_at IS NULL`, sessionID, classroomID, actor.ID).Scan(&id)
-	if err != nil {
-		return mapNoRows(err, errNotFound)
+	if err := checkMediaSession(r.Context(), a.store.db, classroomID, sessionID, actor); err != nil {
+		return err
 	}
 	if a.conference == nil {
 		return errBusy
 	}
-	join, err := a.conference.issue(classroomID, sessionID, actor.ID, time.Now())
+	grant := videoGrant{CanSubscribe: true, CanPublish: true, CanPublishSources: []string{"camera", "microphone"}}
+	join, err := a.conference.issue(classroomID, sessionID, actor.ID, "conference", grant, time.Now())
 	if err != nil {
 		return err
 	}
 	return reply(w, http.StatusOK, join, nil)
+}
+
+func (a *api) projectionJoin(w http.ResponseWriter, r *http.Request, actor Account) error {
+	if actor.Role != Teacher && actor.Role != Display {
+		return errForbidden
+	}
+	classroomID, sessionID, err := classIDs(r, "sessionID")
+	if err != nil {
+		return err
+	}
+	if a.conference == nil || !a.conference.projectionLab {
+		return errBusy
+	}
+	var grant videoGrant
+	switch actor.Role {
+	case Teacher:
+		grant.CanPublish = true
+		grant.CanPublishSources = []string{"screen_share"}
+	case Display:
+		grant.CanSubscribe = true
+	}
+	ctx := r.Context()
+	var join ConferenceJoin
+	err = transact(ctx, a.store.db, func(tx *sql.Tx) error {
+		if err := lockClass(ctx, tx, classroomID); err != nil {
+			return err
+		}
+		if err := checkMediaSession(ctx, tx, classroomID, sessionID, actor); err != nil {
+			return err
+		}
+		if err := audit(ctx, tx, actor.ID, "projection.access", sessionID, classroomID); err != nil {
+			return err
+		}
+		var err error
+		join, err = a.conference.issue(classroomID, sessionID, actor.ID, "projection", grant, time.Now())
+		return err
+	})
+	return reply(w, http.StatusOK, join, err)
 }

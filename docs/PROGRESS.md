@@ -171,3 +171,28 @@ In a matched back-to-back HTTPS smoke on the same WSL lab, the Phase 2 and confe
 The Go signing benchmark measured 5.9 microseconds and about 4.4 KiB allocated per issuance operation on the Intel i5-12500T host, excluding MySQL and HTTPS. In one synthetic media run, the teacher and student SDK joins took 56 ms and 18 ms respectively. This is a same-host join sample.
 
 **NOT RUN** on classroom hardware. Client UI, WAN-disconnected LAN, sustained audio/video, packet loss, resource use under class load, device temperature and battery checks stay open. Implement room eviction and reconnect enforcement for already-issued LiveKit credentials before institutional release. Retest with the [Phase 3 lab procedure](PHASE-3.md#verify).
+
+## December 13, 2026 | Phase 4 projection lab
+
+**Status:** Teacher-to-display projection is available for synthetic rehearsal. Phase 3 client controls, live revocation and hardware verification remain open. See the [Phase 4 guide](PHASE-4.md) and [project checklist](CHECKLIST.md).
+
+- Added an opt-in projection credential for assigned teachers and displays in an active session. The API audits successful access and uses a room separate from conference audio/video. The teacher grant allows screen video only. The display grant is subscribe-only. New requests fail when the class session ends.
+- Added a React/TypeScript projector receiver with a local production bundle, one selected screen track, full-screen display, and connection and error states. The page clears the submitted token, releases the selected track on disconnect, and loads the LiveKit SDK when the operator connects. [Decision record](decisions/0005-projection-lab.md)
+
+| Check | Observed result |
+| --- | --- |
+| Go format, vet, unit tests, module verification and Windows/Linux builds | Passed. MySQL lifecycle and race tests passed on the native WSL lab. They verified teacher and display access, denied roles and classroom boundaries, audited access, and denied issuance after class end. |
+| Native HTTPS, WSS and media | `PHASE4_PROJECTION=1 node deployment/phase2/smoke.mjs` passed. The two-client LiveKit Go SDK probe verified screen-only publishing, display-only subscription and receipt of synthetic VP8 RTP. Neither a personal screen nor a camera was captured. |
+| Projector build and UI | TypeScript checking and Vite build passed. Two Playwright tests verified landscape and portrait layouts, keyboard navigation, secure address validation, token clearing and connection failure recovery. Inspected the screenshots in the ignored `apps/display-receiver/test-results/` directory. |
+| Browser playback | Chrome decoded the synthetic LiveKit screen track, cleared the picture when the publisher stopped, and returned to the join form after disconnect. The first Windows-to-WSL attempt timed out after WSS connected. The successful rerun used a separate native lab advertising a reachable WSL ICE address and a test signaling bridge that verified the lab CA. The probe and live-stage screenshot are under the ignored `.phase2-tools/conference-client/` directory. |
+| Contracts, dependencies and secrets | Redocly and Node syntax checks passed. Go vulnerability check and npm audit reported no findings. Generated a CycloneDX npm inventory and reviewed the licenses of the receiver dependencies. Gitleaks and the staged diff check passed. |
+
+### Local measurements
+
+One native synthetic run measured 1.086 s for the teacher connection, 19 ms for the display SDK connection, and 253 ms from publication to the first display RTP packet. These are single lab observations. The same workstation's 30-subscriber forwarding baseline is recorded in the native Linux and MySQL entry above. Phase 4 adds no server-side transcoding.
+
+The eager web build bundled 794.63 kB of JavaScript (220.22 kB gzip). Deferring LiveKit reduced initial JavaScript to 225.81 kB (70.91 kB gzip) and moved 613.08 kB (161.28 kB gzip) to the on-connect chunk. Vite still reports its large-chunk notice for the SDK.
+
+### Open checks
+
+Teacher capture UI integration, teacher-approved student sharing, live class-end eviction, reconnect enforcement, direct browser certificate provisioning, physical projector performance, low-end device CPU and RAM, frame drops, battery, temperature and WAN-disconnected deployment remain open. The lab uses controlled synthetic data while those gates are pending.

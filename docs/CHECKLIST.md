@@ -29,7 +29,9 @@ Check a gate after its evidence is linked in [Progress](PROGRESS.md). The [archi
 - [x] **3 Conference access** — Issue scoped credentials for assigned teachers and students. Verify against MySQL and native LiveKit. [Phase 3 guide](PHASE-3.md)
 - [ ] **3 Conference clients** — Implement join and leave, camera and microphone controls, selective subscriptions, adaptive quality and reconnect on teacher and student clients.
 - [ ] **3 Conference release gate** — Enforce session end and revocation for connected and reconnecting clients. Verify sustained audio/video on low-end hardware.
-- [ ] **4 Projection** — Teacher and student share, projector receiver and measured glass-to-glass latency.
+- [x] **4 Projection lab** — Authorize teacher-to-display screen video and verify native LiveKit and the browser receiver. [Phase 4 guide](PHASE-4.md)
+- [ ] **4 Projection clients** — Integrate the teacher capture UI and teacher-approved student sharing with consent and recovery.
+- [ ] **4 Projection release gate** — Verify class-end and revoked access enforcement, projector interoperability, sustained quality and glass-to-glass latency on classroom hardware.
 - [ ] **5 Documents** — Authorize downloads, cache documents and synchronize viewing.
 - [ ] **6 Monitoring** — Verify consent, authorized roster thumbnails, selected view and 30-device capacity.
 - [ ] **7 Whiteboard** — Synchronize strokes and snapshots, recover on reconnect and persist work.

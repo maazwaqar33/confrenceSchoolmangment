@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Classroom Studio API
-  version: 0.3.0
-  description: Local classroom accounts, membership, device enrollment, sessions and conference access over HTTPS.
+  version: 0.4.0
+  description: Local classroom accounts, membership, device enrollment, sessions and media access over HTTPS.
 servers:
   - url: https://127.0.0.1:8444
 security:
@@ -297,19 +297,7 @@ paths:
       summary: Join the specified active classroom conference as an assigned teacher or student
       responses:
         '200':
-          description: Short-lived LiveKit credential for microphone and camera conferencing
-          headers:
-            Cache-Control:
-              schema: {type: string, enum: [no-store]}
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [server_url, token, expires_at]
-                properties:
-                  server_url: {type: string, format: uri}
-                  token: {type: string, format: password}
-                  expires_at: {type: string, format: date-time}
+          $ref: '#/components/responses/LiveKitCredential'
         '403':
           description: This role cannot conference
           content:
@@ -328,6 +316,20 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/APIError'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/projection-token:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    post:
+      operationId: issueProjectionToken
+      summary: Issue a screen-video publisher or display-only lab credential for an active session
+      description: Assigned teachers can publish only screen video. Assigned display accounts can only subscribe.
+      responses:
+        '200': {$ref: '#/components/responses/LiveKitCredential'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
@@ -361,6 +363,20 @@ components:
       required: true
       schema: {$ref: '#/components/schemas/ID'}
   responses:
+    LiveKitCredential:
+      description: One-minute credential for the requested media room
+      headers:
+        Cache-Control:
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [server_url, token, expires_at]
+            properties:
+              server_url: {type: string, format: uri}
+              token: {type: string, format: password}
+              expires_at: {type: string, format: date-time}
     Accepted:
       description: Action completed
     Error:

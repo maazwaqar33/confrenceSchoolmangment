@@ -95,7 +95,7 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	}
 	defer store.Close()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	media := &Conference{url: "wss://conference.test", key: "integration", secret: make([]byte, 32)}
+	media := &Conference{url: "wss://conference.test", key: "integration", secret: make([]byte, 32), projectionLab: true}
 	server := httptest.NewTLSServer(NewHandler(store, logger, media))
 	defer server.Close()
 	client := testAPI{base: server.URL, client: server.Client()}
@@ -199,6 +199,7 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	call("GET", active, outsider.Token, nil, 404, nil)
 	sessionPath := fmt.Sprintf("%s/sessions/%d", root, session.ID)
 	conferencePath := sessionPath + "/conference-token"
+	projectionPath := sessionPath + "/projection-token"
 	var teacherJoin, studentJoin ConferenceJoin
 	call("POST", conferencePath, "", nil, 401, nil)
 	call("POST", conferencePath, teacher.Token, nil, 200, &teacherJoin)
@@ -209,6 +210,18 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	call("POST", conferencePath, display.Token, nil, 403, nil)
 	call("POST", conferencePath, admin.Token, nil, 403, nil)
 	call("POST", conferencePath, outsider.Token, nil, 404, nil)
+	call("POST", projectionPath, "", nil, 401, nil)
+	call("POST", projectionPath, teacher.Token, nil, 200, nil)
+	call("POST", projectionPath, display.Token, nil, 200, nil)
+	call("POST", projectionPath, student.Token, nil, 403, nil)
+	call("POST", projectionPath, admin.Token, nil, 403, nil)
+	call("POST", projectionPath, accounts["teacher-b"].Token, nil, 404, nil)
+	call("POST", fmt.Sprintf("%s/sessions/%d/projection-token", other, session.ID), teacher.Token, nil, 404, nil)
+	var projectionAudit int
+	if err := owner.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_events WHERE classroom_id = ? AND target_id = ? AND action = 'projection.access'",
+		classA.ID, session.ID).Scan(&projectionAudit); err != nil || projectionAudit != 2 {
+		t.Fatalf("expected two audit records for authorized projection access, got %d (error %v)", projectionAudit, err)
+	}
 	call("POST", fmt.Sprintf("%s/sessions/%d/conference-token", other, session.ID), outsider.Token, nil, 404, nil)
 	call("POST", root+"/sessions/0/conference-token", student.Token, nil, 400, nil)
 	disabled := httptest.NewTLSServer(NewHandler(store, logger, nil))
@@ -216,6 +229,9 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	unconfigured := testAPI{base: disabled.URL, client: disabled.Client()}
 	if code, err := unconfigured.call("POST", conferencePath, student.Token, nil, nil); err != nil || code != 503 {
 		t.Fatalf("unconfigured conference returned %d, want 503 (error %v)", code, err)
+	}
+	if code, err := unconfigured.call("POST", projectionPath, teacher.Token, nil, nil); err != nil || code != 503 {
+		t.Fatalf("unconfigured projection returned %d, want 503 (error %v)", code, err)
 	}
 	join := sessionPath + "/attendance/me"
 	var firstJoin, secondJoin Attendance
@@ -229,6 +245,8 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	call("DELETE", sessionPath, teacher.Token, nil, 204, nil)
 	call("PUT", join, student.Token, nil, 404, nil)
 	call("POST", conferencePath, student.Token, nil, 404, nil)
+	call("POST", projectionPath, teacher.Token, nil, 404, nil)
+	call("POST", projectionPath, display.Token, nil, 404, nil)
 	var next Session
 	call("PUT", active, teacher.Token, nil, 201, &next)
 	nextConference := fmt.Sprintf("%s/sessions/%d/conference-token", root, next.ID)
