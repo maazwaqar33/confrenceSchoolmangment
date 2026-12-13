@@ -2,6 +2,19 @@
 
 Check a gate after its evidence is linked in [Progress](PROGRESS.md). Use the [team testing checklist](TESTING-CHECKLIST.md) to assign cases and record results. The [architecture roadmap](ARCHITECTURE.md#9-phased-roadmap) defines the approval order and performance targets.
 
+## Work and testing order
+
+1. **Phase 8 first.** The project owner approved quiz implementation and requested a one-case-at-a-time test handoff.
+2. **Then revisit Phases 0–7 in order.** Leave open checks visible until their evidence is recorded. Phase 1 foundation, Phase 3 conference clients and Phase 4 projection clients include remaining implementation. The other unchecked items include verification or sign-off, with prerequisites listed beside each item.
+3. **Use UAT for the 30-tablet cases.** Monitoring M-05 and whiteboard W-05 remain required for release. Run the earlier emulator and small-class checks individually while hardware is being arranged. Review the remaining development work before starting Phase 9.
+
+## Phase 8 — Quizzes first
+
+- [x] Publish timed multiple-choice quizzes from the teacher workspace and display them in the Android lab. Persist grading, one submission per student and teacher results. [Phase 8 guide](PHASE-8.md)
+- [x] Verify MySQL timing, permissions, answer-key privacy, retries, marking and archived grades in the disposable lab. [Progress](PROGRESS.md)
+- [ ] Run the one-at-a-time quiz acceptance walkthrough and record the tester's Q-01 through Q-05 results. [Team testing checklist](TESTING-CHECKLIST.md#one-at-a-time-test-order)
+- [ ] Verify quiz operation on the institutional gateway, supported physical tablets and 30-tablet isolated-LAN UAT. [Q-06](TESTING-CHECKLIST.md#manual-classroom-cases)
+
 ## Phase 0 — Feasibility
 
 - [x] Run local HTTPS/WSS authorization and synthetic 30-subscriber forwarding checks. [Phase 0 evidence](PHASE-0.md)
@@ -24,7 +37,7 @@ Check a gate after its evidence is linked in [Progress](PROGRESS.md). Use the [t
 - [x] Rehearse PostgreSQL import and native MySQL backup/restore with synthetic data. [Progress](PROGRESS.md)
 - [ ] Approve the database cutover and document the matched-host capacity baseline.
 
-## Phases 3–8 — Classroom features
+## Phases 3–7 — Earlier classroom features
 
 - [x] **3 Conference access** — Issue scoped credentials for assigned teachers and students. Verify against MySQL and native LiveKit. [Phase 3 guide](PHASE-3.md)
 - [ ] **3 Conference clients** — Implement join and leave, camera and microphone controls, selective subscriptions, adaptive quality and reconnect on teacher and student clients.
@@ -43,7 +56,6 @@ Check a gate after its evidence is linked in [Progress](PROGRESS.md). Use the [t
 - [ ] **6 Monitoring release gate (UAT)** — Measure resource use and reliability on 30 physical devices on an isolated classroom LAN (M-05). API 29, current physical and managed-device checks also remain open (M-06). These gates apply to release.
 - [x] **7 Whiteboard implementation** — Draw on Android and web, persist the ordered session board, recover on reconnect, and support teacher clear and SVG export. [Phase 7 guide](PHASE-7.md)
 - [ ] **7 Whiteboard release gate** — Verify the target Wi-Fi, client performance, supported physical tablets and institutional gateway during classroom validation (W-04 and W-05). [Team testing checklist](TESTING-CHECKLIST.md#manual-classroom-cases)
-- [ ] **8 Quizzes** — Verify timed delivery, duplicate submissions, reconnect and marking.
 
 ## Phases 9–12 — Validation and release
 

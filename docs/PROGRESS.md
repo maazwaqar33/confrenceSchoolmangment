@@ -307,4 +307,25 @@ The 30-physical-tablet monitoring test moves to UAT at the project owner's direc
 
 The main web bundle moved from 72.19 to 72.36 kB gzip. The lazy board bundle is 2.84 kB gzip. Global CSS moved from 1.13 to 1.38 kB gzip.
 
-**NOT RUN** on physical API 29/current tablets, an institutional HTTPS gateway or 30 tablets on isolated classroom Wi-Fi. Sustained CPU, RAM, bandwidth, battery, thermal and frame measurements on classroom hardware remain W-04/W-05. A full institutional backup-and-restore exercise with whiteboard data is also pending. Document-overlay annotation and tablet export are outside this board implementation. Phase 8 awaits review.
+**NOT RUN** on physical API 29/current tablets, an institutional HTTPS gateway or 30 tablets on isolated classroom Wi-Fi. Sustained CPU, RAM, bandwidth, battery, thermal and frame measurements on classroom hardware remain W-04/W-05. A full institutional backup-and-restore exercise with whiteboard data is also pending. Document-overlay annotation and tablet export are outside this board implementation.
+
+## 2026-12-13 · Phase 8 timed classroom quizzes
+
+The project owner approved Phase 8 first, then one-at-a-time review of earlier open work. The [project checklist](CHECKLIST.md#work-and-testing-order) keeps unfinished implementation, acceptance and release items open. The [test order](TESTING-CHECKLIST.md#one-at-a-time-test-order) starts with the quiz walkthrough on a teacher browser and an emulator. The 30-tablet cases remain UAT gates.
+
+- Teachers can publish timed multiple-choice quizzes and review marks and history. Assigned Android students receive quizzes over trusted WSS, see a server-based countdown, and receive one durable receipt and their grade. The API applies the database deadline, rejects changed retries and never sends the answer key to students. Upgrade through `005_quizzes.sql` and refresh restricted grants. [Phase 8 guide](PHASE-8.md)
+- A foreground Android session holds one queued submission through brief connectivity loss. Backgrounding clears the local queue and token. Durable offline submission storage remains part of later offline work. [Decision record](decisions/0011-quiz-deadlines-and-receipts.md)
+
+| Verification | Actual result |
+| --- | --- |
+| Go and MySQL | Go formatting, `vet`, and Windows and Linux builds passed. All 10 tests passed under `go test -race -count=1 -v ./...` on Ubuntu 24.04 WSL with MySQL 8.0.46. The lifecycle included unauthorized reads, concurrent duplicate requests, answer-key omission, grading, reconnect and class-end closure. |
+| Native TLS smoke | `node deployment/phase8/smoke.mjs` verified an actual 15-second database deadline, one receipt on retry, rejection of a changed response and a late first response, and teacher history and archived grades. |
+| Teacher workspace | TypeScript, Vite and all seven Chrome Playwright tests passed. Reviewed wide authoring and narrow results screenshots. Vite continues to report the size of the lazy LiveKit chunk. |
+| Android emulator | `assembleDebug`, `lintDebug` and all six instrumented UI tests passed on API 36.1. `testDebugUnitTest` returned `NO-SOURCE`. No physical device was used. |
+| Live browser and tablet lab | Real Chrome published a quiz with a 45-second server deadline. Android received it over WSS, queued one response during a TLS relay cut, then received one receipt after reconnect. The browser showed `1/1`; Android displayed the score after the deadline. Inspected portrait, reconnect and landscape screenshots in ignored lab state. |
+| Contract and security | Redocly minimal lint passed. `govulncheck`, npm audit and the cached Trivy vulnerability scan reported zero findings. Native provisioning uses table-level SELECT and INSERT. No dependencies were added or upgraded. |
+| Secret controls | Gitleaks found no leaks in the staged files. Confirmed ignore rules for the quiz credentials, API keys, DSNs, captures and lab state. |
+
+30 sequential HTTPS quiz snapshot reads against the local lab measured **2.18 ms median** and **2.43 ms p95**. The relay counted 1,572 bytes sent and 2,891 bytes received before one emulator connection cut, including setup and quiz delivery. These are single-client lab samples. The main teacher bundle moved from 72.36 to 72.44 kB gzip. The lazy quiz bundle is 2.27 kB gzip. There was no pre-feature quiz latency baseline.
+
+**NOT RUN** for supported physical tablets, the institutional HTTPS/WSS gateway, 30-tablet isolated-LAN UAT, sustained classroom device and server profiling, and backup/restore of the quiz tables. Owner acceptance remains Q-01 through Q-05. Phase 9 is outside the current work order.

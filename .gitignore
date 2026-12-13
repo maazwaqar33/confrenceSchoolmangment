@@ -12,6 +12,7 @@ mysql-client.cnf
 livekit-credentials.json
 presence-client-*.json
 whiteboard-client-*.json
+quiz-client-*.json
 
 # Build and machine-specific settings
 **/.gradle/

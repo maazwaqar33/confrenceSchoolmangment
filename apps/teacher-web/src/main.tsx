@@ -4,6 +4,7 @@ import { SelectedLiveView } from './SelectedLiveView';
 import './styles.css';
 
 const Whiteboard = lazy(() => import('./Whiteboard'));
+const Quizzes = lazy(() => import('./Quizzes'));
 
 type Presence = 'online' | 'offline' | 'unseen';
 type Device = {
@@ -49,11 +50,11 @@ function App() {
     const [message, setMessage] = useState('');
     const [previews, setPreviews] = useState(false);
     const [liveView, setLiveView] = useState<{ path: string; token: string; label: string } | null>(null);
-    const [board, setBoard] = useState<{ path: string; token: string } | null>(null);
+    const [tool, setTool] = useState<{ kind: 'whiteboard' | 'quiz'; path: string; token: string } | null>(null);
     const credentials = useRef<Credentials | null>(null);
     const request = useRef<AbortController | null>(null);
     const liveTrigger = useRef<HTMLButtonElement | null>(null);
-    const boardTrigger = useRef<HTMLButtonElement>(null);
+    const toolTrigger = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => () => {
         request.current?.abort();
@@ -68,7 +69,7 @@ function App() {
         setSnapshot(null);
         setPreviews(false);
         setLiveView(null);
-        setBoard(null);
+        setTool(null);
         setToken('');
         setMessage('');
         setBusy(false);
@@ -171,14 +172,23 @@ function App() {
         window.requestAnimationFrame(() => liveTrigger.current?.focus());
     }
 
-    function openBoard() {
+    function openTool(kind: 'whiteboard' | 'quiz', trigger: HTMLButtonElement) {
         const current = credentials.current;
         if (!current || !snapshot) return;
         setLiveView(null);
         setPreviews(false);
         setSnapshot({ ...snapshot, roster: snapshot.roster.map(device => ({ ...device, thumbnail_jpeg: undefined })) });
-        setBoard({ token: current.token,
-            path: `/api/v1/classrooms/${current.classroom}/sessions/${snapshot.session}/whiteboard` });
+        toolTrigger.current = trigger;
+        setTool({ kind, token: current.token,
+            path: `/api/v1/classrooms/${current.classroom}/sessions/${snapshot.session}/${kind}` });
+    }
+
+    function closeTool() {
+        setTool(null);
+        window.requestAnimationFrame(() => {
+            const previous = toolTrigger.current;
+            if (previous) document.getElementById(previous.id)?.focus();
+        });
     }
 
     return (
@@ -188,7 +198,7 @@ function App() {
                 <span className="header-context">Teacher workspace</span>
             </header>
             <main className="workspace">
-                <h1>{board ? 'Classroom tools' : 'Device status'}</h1>
+                <h1>{tool ? 'Classroom tools' : 'Device status'}</h1>
                 {!connected && (
                     <form className="panel connect" onSubmit={connect} aria-label="Connect to a classroom">
                         <label htmlFor="classroom">Classroom ID</label>
@@ -205,11 +215,14 @@ function App() {
                     <div className="toolbar">
                         {snapshot && <p className="connection">Session {snapshot.session}</p>}
                         <div className="actions">
-                            {!board && <button disabled={busy} onClick={() => {
+                            {!tool && <button disabled={busy} onClick={() => {
                                 if (credentials.current) void load(credentials.current, undefined, previews);
                             }}>Refresh status</button>}
-                            {snapshot && !board && <button ref={boardTrigger} disabled={busy} onClick={openBoard}>Open whiteboard</button>}
-                            {snapshot && !board && <button className="secondary" disabled={busy} aria-pressed={previews} onClick={() => {
+                            {snapshot && !tool && <button id="open-whiteboard" disabled={busy}
+                                onClick={event => openTool('whiteboard', event.currentTarget)}>Open whiteboard</button>}
+                            {snapshot && !tool && <button id="open-quizzes" disabled={busy}
+                                onClick={event => openTool('quiz', event.currentTarget)}>Open quizzes</button>}
+                            {snapshot && !tool && <button className="secondary" disabled={busy} aria-pressed={previews} onClick={() => {
                                 if (!credentials.current) return;
                                 setPreviews(!previews);
                                 void load(credentials.current, snapshot, !previews);
@@ -220,13 +233,10 @@ function App() {
                 )}
                 {busy && <p role="status">Loading device status</p>}
                 {liveView && <SelectedLiveView selection={liveView} close={closeLiveView} />}
-                {board && <Suspense fallback={<p role="status">Loading whiteboard</p>}>
-                    <Whiteboard {...board} close={() => {
-                        setBoard(null);
-                        window.requestAnimationFrame(() => boardTrigger.current?.focus());
-                    }} />
+                {tool && <Suspense fallback={<p role="status">Loading classroom tool</p>}>
+                    {tool.kind === 'whiteboard' ? <Whiteboard {...tool} close={closeTool} /> : <Quizzes {...tool} close={closeTool} />}
                 </Suspense>}
-                {snapshot && !board && (
+                {snapshot && !tool && (
                     <section className="panel roster" aria-label="Enrolled classroom devices">
                         <h2>Enrolled devices</h2>
                         <p role="status">{previews ? `${sharing} of ${snapshot.roster.length} sharing previews` :

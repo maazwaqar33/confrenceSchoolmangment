@@ -82,7 +82,7 @@ Standard mode: conferences, content, quizzes, whiteboard, authorized screen shar
 | Stored video | Local Media3 playback with synchronized play/pause/seek |
 | Whiteboard | Session-scoped MySQL event log, HTTPS writes and bounded WSS snapshot/revision recovery. [Protocol](PHASE-7.md#protocol) |
 | Live desktop/Android/camera | Hardware-encoded WebRTC SFU |
-| Quiz/commands/status | Small authenticated WebSocket messages |
+| Quiz/commands/status | Authenticated WSS snapshots for quiz delivery and HTTPS submissions with database deadlines and receipts. [Quiz protocol](PHASE-8.md#server-behavior) |
 | Monitoring | Heartbeat idle; 320x180 compressed thumbnails every 3–5 s when authorized; selected live stream on demand |
 
 Start screen projection at 720p, 15–20 FPS, 0.8–1.5 Mbps; test 1080p and 30 FPS for text/motion where hardware/network permit. H.264 hardware where available; negotiate compatible alternative codecs; Opus audio. Adapt to device capability, use selective subscription, avoid continuous student cameras in physical classroom, release unused tracks, disable recording by default. No routine transcoding. Example: 30 x 1 Mbps unicast subscribers require roughly 30 Mbps server media egress; 30 x 15 KB thumbnails every 5 seconds require 0.72 Mbps payload (excluding overhead and live streams). Benchmark Wi-Fi airtime as well as server bandwidth.

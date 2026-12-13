@@ -32,7 +32,7 @@ Enable conference credentials on the test API using the [Phase 3 guide](PHASE-3.
 
 Enable the private document directory, apply the MySQL document schema and grants, and verify the Android lab using the [Phase 5 guide](PHASE-5.md#enable-documents).
 
-Apply migrations through `004_whiteboard.sql` and refresh the MySQL API grants before restarting an existing installation. The API uses SELECT and INSERT on the whiteboard table. See the [Phase 7 upgrade steps](PHASE-7.md#update-an-existing-server) and the [Phase 6 device status lab](PHASE-6.md#update-the-native-server).
+Apply migrations through `005_quizzes.sql` and refresh the MySQL API grants before restarting an existing installation. The API uses SELECT and INSERT on the whiteboard, quiz and submission tables. See the [Phase 8 upgrade steps](PHASE-8.md#update-the-server), the [Phase 7 upgrade steps](PHASE-7.md#update-an-existing-server) and the [Phase 6 device status lab](PHASE-6.md#update-the-native-server).
 
 For selected live viewing, configure LiveKit to require explicit room creation and set the API’s loopback-only room-control address. The native API validates that SFU policy before accepting requests. [Phase 6 selected view](PHASE-6.md#request-a-selected-live-view)
 

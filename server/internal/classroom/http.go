@@ -39,6 +39,7 @@ type api struct {
 	logins            loginBudget
 	whiteboard        sessionWatch
 	whiteboardSockets chan struct{}
+	quizzes           sessionWatch
 }
 
 type endpoint func(http.ResponseWriter, *http.Request) error
@@ -93,6 +94,12 @@ func NewHandler(store *Store, logger *slog.Logger, conference *Conference, docum
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-events", a.user("", a.documentPageEvents))
 	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/sessions/{sessionID}/whiteboard/operations", a.user("", a.addWhiteboardOperation))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/whiteboard/events", a.wrap(a.whiteboardEvents))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/quiz", a.user("", a.currentQuiz))
+	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/sessions/{sessionID}/quiz", a.user(Teacher, a.publishQuiz))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/quiz/events", a.user(Student, a.quizEvents))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/quiz/history", a.user(Teacher, a.quizHistory))
+	mux.HandleFunc("PUT /api/v1/classrooms/{classroomID}/sessions/{sessionID}/quiz/{quizID}/submission", a.user(Student, a.submitQuiz))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/quiz/{quizID}/results", a.user(Teacher, a.quizResults))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/device-presence", a.user(Teacher, a.devicePresence))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -193,6 +200,10 @@ func (a *api) respondError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, message = 404, "not_found", errNotFound.Error()
 	case errors.Is(err, errConflict):
 		status, code, message = 409, "conflict", errConflict.Error()
+	case errors.Is(err, errQuizClosed):
+		status, code, message = 409, "quiz_closed", errQuizClosed.Error()
+	case errors.Is(err, errQuizSubmitted):
+		status, code, message = 409, "quiz_submitted", errQuizSubmitted.Error()
 	case errors.Is(err, errBodySize):
 		status, code, message = 413, "body_too_large", errBodySize.Error()
 	case errors.Is(err, errMediaType):
@@ -330,6 +341,7 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request, _ Account) error {
 	err := a.store.logout(r.Context(), digest)
 	if err == nil {
 		a.whiteboard.notifyAll()
+		a.quizzes.notifyAll()
 	}
 	if err == nil && a.live != nil {
 		a.live.revoke(func(view *liveView) bool { return bytes.Equal(digest, view.teacherDigest) })
@@ -376,6 +388,7 @@ func (a *api) disableAccount(w http.ResponseWriter, r *http.Request, actor Accou
 	err = a.store.disableAccount(r.Context(), actor.ID, id)
 	if err == nil {
 		a.whiteboard.notifyAll()
+		a.quizzes.notifyAll()
 	}
 	if err == nil && a.live != nil {
 		a.live.revoke(func(view *liveView) bool { return view.student == id || view.teacher.ID == id })
@@ -423,6 +436,7 @@ func (a *api) removeMember(w http.ResponseWriter, r *http.Request, actor Account
 	err = a.store.removeMember(r.Context(), actor.ID, classroomID, id)
 	if err == nil {
 		a.whiteboard.notifyAll()
+		a.quizzes.notifyAll()
 	}
 	if err == nil && a.live != nil {
 		a.live.revoke(func(view *liveView) bool {
@@ -547,6 +561,7 @@ func (a *api) endSession(w http.ResponseWriter, r *http.Request, actor Account) 
 			a.documents.notify(id)
 		}
 		a.whiteboard.notify(id)
+		a.quizzes.notify(id)
 	}
 	return reply(w, 204, nil, err)
 }

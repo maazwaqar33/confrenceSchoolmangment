@@ -133,3 +133,15 @@ button.secondary { background: #dbeafe; color: #172554; }
     touch-action: none;
 }
 .board-surface canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.quiz-panel { padding: clamp(12px, 2vw, 24px); }
+.quiz-panel h2 { margin: 0; }
+.quiz-form, .quiz-form fieldset { display: grid; gap: 12px; }
+.quiz-form { max-width: 680px; margin-top: 16px; }
+.quiz-form fieldset { min-width: 0; border: 1px solid #94a3b8; border-radius: 8px; padding: 12px; }
+.quiz-form label { display: grid; gap: 5px; }
+.quiz-option { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 16px; }
+.quiz-option > label:first-child { flex: 1 1 250px; }
+.quiz-option .quiz-correct { display: flex; align-items: center; min-height: 44px; }
+.quiz-correct input { width: auto; min-height: 0; }
+.quiz-results { list-style: none; padding: 0; max-width: 460px; }
+.quiz-results li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid #cbd5e1; }

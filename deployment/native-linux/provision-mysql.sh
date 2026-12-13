@@ -41,5 +41,7 @@ GRANT SELECT, INSERT ON classroom.document_versions TO 'classroom_api'@'localhos
 GRANT SELECT, INSERT, UPDATE ON classroom.document_presentations TO 'classroom_api'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON classroom.device_presence TO 'classroom_api'@'localhost';
 GRANT SELECT, INSERT ON classroom.whiteboard_events TO 'classroom_api'@'localhost';
+GRANT SELECT, INSERT ON classroom.quizzes TO 'classroom_api'@'localhost';
+GRANT SELECT, INSERT ON classroom.quiz_submissions TO 'classroom_api'@'localhost';
 SQL
 fi
