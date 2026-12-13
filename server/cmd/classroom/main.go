@@ -85,9 +85,13 @@ func serve(ctx context.Context, logger *slog.Logger, store *classroom.Store) err
 	if cert == "" || key == "" {
 		return errors.New("CLASSROOM_TLS_CERT and CLASSROOM_TLS_KEY are required")
 	}
+	conference, err := classroom.OpenConference(os.Getenv("CLASSROOM_LIVEKIT_URL"), os.Getenv("CLASSROOM_LIVEKIT_CREDENTIALS_FILE"))
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr:              address,
-		Handler:           classroom.NewHandler(store, logger),
+		Handler:           classroom.NewHandler(store, logger, conference),
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

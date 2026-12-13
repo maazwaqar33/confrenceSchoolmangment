@@ -4,7 +4,7 @@ Docker is optional. MySQL Community Server, the Go API, Nginx and LiveKit each r
 
 ## Stage the host
 
-Use a maintained Linux distribution. Install current security-patched Nginx and MySQL Community Server packages through signed repositories. Use the MySQL 8.4 LTS series for new deployments. Stage the repository packages and dependencies, their signatures, a verified LiveKit Linux binary, the built Go executable and the institutional CA locally before disconnecting the WAN. Build tools for the labs include Go 1.27.5, Node 24, OpenSSL 3 and Python 3 for the legacy data conversion. MySQL, Nginx and LiveKit can run entirely on the LAN. [MySQL native installation](https://dev.mysql.com/doc/refman/8.4/en/linux-installation.html) ? [LiveKit local binaries](https://docs.livekit.io/transport/self-hosting/local/)
+Use a maintained Linux distribution. Install current security-patched Nginx and MySQL Community Server packages through signed repositories. Use the MySQL 8.4 LTS series for new deployments. Stage the repository packages and dependencies, their signatures, a verified LiveKit Linux binary, the built Go executable and the institutional CA locally before disconnecting the WAN. Build tools for the labs include Go 1.27.5, Node 24, OpenSSL 3 and Python 3 for the legacy data conversion. MySQL, Nginx and LiveKit can run entirely on the LAN. [MySQL native installation](https://dev.mysql.com/doc/refman/8.4/en/linux-installation.html) · [LiveKit local binaries](https://docs.livekit.io/transport/self-hosting/local/)
 
 Use a dedicated MySQL host account and disk-backed data directory. For an application and database on the same host, configure MySQL with `skip_networking=ON` and disable MySQL X Protocol with `mysqlx=OFF` when unused. Confirm the Unix socket path through the distribution's configuration. Allow client access only to approved HTTPS/WSS and negotiated WebRTC ports. Keep internal LiveKit administration and MySQL off the classroom VLAN. Install the CA on clients through the institution's trust workflow. Stage package updates on a connected machine and apply them from trusted local artifacts.
 
@@ -27,6 +27,8 @@ node deployment/phase2/run.mjs "$PHASE2_STATE_DIR/classroom" serve
 In a second terminal export the same state path and run `node deployment/phase2/smoke.mjs`. The API defaults to `https://127.0.0.1:8444`. The lab CA and certificate expire after 14 days. For an isolated LAN bench, set `PHASE2_API_NAME` to the intended IP or local hostname before setup, bind `CLASSROOM_ADDR` on that interface and point `PHASE2_API_ORIGIN` to the trusted endpoint. The MySQL socket stays local.
 
 For a managed service, adapt [classroom.service](../deployment/native-linux/classroom.service) to the Linux distribution's MySQL unit and install it with a dedicated `classroom` OS account. Install the Go binary at `/usr/local/bin/classroom`. Give the service read access to its TLS key, certificate and API DSN under `/etc/classroom`. Keep the schema-owner DSN and bootstrap password outside the runtime account. Use institutional certificates and do the schema migration and grants before enabling the service. For a deployment with separate hosts, use a DSN with a TCP host, a managed MySQL CA file through `CLASSROOM_MYSQL_CA_FILE`, and the verified certificate for the host. Keep the API on its direct listener in the current phase so rate limiting uses the connecting peer address.
+
+Enable conference credentials on the test API using the [Phase 3 guide](PHASE-3.md#run-the-native-lab).
 
 ## Media feasibility lab
 

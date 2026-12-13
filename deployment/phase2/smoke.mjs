@@ -9,8 +9,11 @@ assert.equal(origin.protocol, 'https:');
 const lab = name => process.env.PHASE2_STATE_DIR ? resolve(process.env.PHASE2_STATE_DIR, name)
     : new URL(`../native-linux/lab-state/${name}`, import.meta.url);
 const agent = new Agent({ ca: readFileSync(lab('ca.crt')), keepAlive: true, maxSockets: 8 });
+const conferenceURL = process.env.PHASE3_LIVEKIT_URL;
+const conferenceCAFile = process.env.PHASE3_LIVEKIT_CA_FILE;
+assert.equal(Boolean(conferenceURL), Boolean(conferenceCAFile), 'Set both conference smoke settings');
 
-async function call(method, path, { token, body, status = 200 } = {}) {
+async function call(method, path, { token, body, status = 200, noStore = false } = {}) {
     const payload = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
     const headers = {};
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -27,6 +30,7 @@ async function call(method, path, { token, body, status = 200 } = {}) {
             response.once('end', () => {
                 try {
                     assert.equal(response.statusCode, status, `${method} ${path}`);
+                    if (noStore) assert.equal(response.headers['cache-control'], 'no-store');
                     resolve(chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined);
                 } catch (error) {
                     reject(error);
@@ -36,6 +40,35 @@ async function call(method, path, { token, body, status = 200 } = {}) {
         req.once('error', reject);
         req.end(payload);
     });
+}
+
+async function joinSignaling(credential) {
+    assert.equal(credential.server_url, conferenceURL);
+    assert.ok(Date.parse(credential.expires_at) > Date.now(), 'Expected an unexpired credential');
+    const url = new URL('/rtc?protocol=15&auto_subscribe=0', conferenceURL);
+    assert.equal(url.protocol, 'wss:');
+    url.protocol = 'https:';
+    const ca = readFileSync(conferenceCAFile);
+    const status = await new Promise((resolve, reject) => {
+        request(url, {
+            ca,
+            signal: AbortSignal.timeout(5000),
+            headers: {
+                Authorization: `Bearer ${credential.token}`,
+                Connection: 'Upgrade',
+                Upgrade: 'websocket',
+                'Sec-WebSocket-Version': '13',
+                'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+            },
+        }).once('upgrade', (response, socket) => {
+            socket.destroy();
+            resolve(response.statusCode);
+        }).once('response', response => {
+            response.resume();
+            resolve(response.statusCode);
+        }).once('error', reject).end();
+    });
+    assert.equal(status, 101, 'LiveKit rejected the conference credential');
 }
 
 const v1 = '/api/v1';
@@ -72,6 +105,22 @@ try {
     const duplicate = await call('PUT', active, { token: teacherToken });
     assert.equal(duplicate.id, session.id);
     await call('GET', active, { token: outsiderToken, status: 404 });
+    const conference = `${root}/sessions/${session.id}/conference-token`;
+    const conferenceTimes = [];
+    if (conferenceURL) {
+        await call('POST', conference, { status: 401 });
+        await call('POST', conference, { token: outsiderToken, status: 404 });
+        await call('POST', conference, { token: admin, status: 403 });
+        for (const token of [teacherToken, studentToken]) {
+            const credential = await call('POST', conference, { token, noStore: true });
+            await joinSignaling(credential);
+        }
+        for (let i = 0; i < 30; i++) {
+            const started = performance.now();
+            await call('POST', conference, { token: studentToken });
+            conferenceTimes.push(performance.now() - started);
+        }
+    }
     const join = `${root}/sessions/${session.id}/attendance/me`;
     const joinTimes = [];
     const reads = [];
@@ -104,6 +153,7 @@ try {
     await call('GET', `${v1}/device/me`, { token: enrolled.token, status: 401 });
     await call('DELETE', `${root}/sessions/${session.id}`, { token: teacherToken, status: 204 });
     await call('GET', active, { token: studentToken, status: 404 });
+    if (conferenceURL) await call('POST', conference, { token: studentToken, status: 404 });
     for (const token of [teacherToken, studentToken, outsiderToken, admin]) {
         await call('POST', `${v1}/auth/logout`, { token, status: 204 });
         await call('GET', `${v1}/auth/me`, { token, status: 401 });
@@ -118,6 +168,10 @@ try {
     summary('Login', loginTimes);
     summary('Active-session read', reads);
     summary('Idempotent attendance', joinTimes);
+    if (conferenceURL) {
+        console.log('Conference HTTPS and LiveKit WSS smoke passed for the assigned teacher and student.');
+        summary('Conference credential', conferenceTimes);
+    }
 } finally {
     agent.destroy();
 }

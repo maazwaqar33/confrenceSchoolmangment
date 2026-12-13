@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: Classroom Studio Phase 2 API
-  version: 0.2.0
-  description: Local classroom accounts, membership, device enrollment and sessions over HTTPS.
+  title: Classroom Studio API
+  version: 0.3.0
+  description: Local classroom accounts, membership, device enrollment, sessions and conference access over HTTPS.
 servers:
   - url: https://127.0.0.1:8444
 security:
@@ -288,6 +288,47 @@ paths:
                   session_id: {$ref: '#/components/schemas/ID'}
                   joined_at: {type: string, format: date-time}
         default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/conference-token:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    post:
+      operationId: issueConferenceToken
+      summary: Join the specified active classroom conference as an assigned teacher or student
+      responses:
+        '200':
+          description: Short-lived LiveKit credential for microphone and camera conferencing
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server_url, token, expires_at]
+                properties:
+                  server_url: {type: string, format: uri}
+                  token: {type: string, format: password}
+                  expires_at: {type: string, format: date-time}
+        '403':
+          description: This role cannot conference
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/APIError'}
+        '404':
+          description: The requested session is inactive, missing, or outside the member's classroom
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/APIError'}
+        '503':
+          description: Conference credentials are unavailable
+          headers:
+            Retry-After:
+              schema: {type: integer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/APIError'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     UserBearer:
@@ -326,16 +367,7 @@ components:
       description: Structured API error. A classroom-scoped resource can return 404 when the caller lacks classroom access.
       content:
         application/json:
-          schema:
-            type: object
-            required: [error]
-            properties:
-              error:
-                type: object
-                required: [code, message]
-                properties:
-                  code: {type: string}
-                  message: {type: string}
+          schema: {$ref: '#/components/schemas/APIError'}
     Account:
       description: Account identity
       content:
@@ -347,6 +379,16 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Session'}
   schemas:
+    APIError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
     ID:
       type: string
       pattern: '^[1-9][0-9]{0,18}$'

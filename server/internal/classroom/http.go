@@ -27,19 +27,20 @@ var (
 )
 
 type api struct {
-	store     *Store
-	logger    *slog.Logger
-	dummy     string
-	hashSlots chan struct{}
-	logins    loginBudget
+	store      *Store
+	logger     *slog.Logger
+	conference *Conference
+	dummy      string
+	hashSlots  chan struct{}
+	logins     loginBudget
 }
 
 type endpoint func(http.ResponseWriter, *http.Request) error
 type userEndpoint func(http.ResponseWriter, *http.Request, Account) error
 
-func NewHandler(store *Store, logger *slog.Logger) http.Handler {
+func NewHandler(store *Store, logger *slog.Logger, conference *Conference) http.Handler {
 	value, _ := newCredential(userPrefix)
-	a := &api{store: store, logger: logger, dummy: hashPassword(value), hashSlots: make(chan struct{}, 4)}
+	a := &api{store: store, logger: logger, conference: conference, dummy: hashPassword(value), hashSlots: make(chan struct{}, 4)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", a.wrap(a.health))
 	mux.HandleFunc("POST /api/v1/auth/login", a.wrap(a.login))
@@ -62,6 +63,7 @@ func NewHandler(store *Store, logger *slog.Logger) http.Handler {
 	mux.HandleFunc("PUT /api/v1/classrooms/{classroomID}/sessions/active", a.user("", a.startSession))
 	mux.HandleFunc("DELETE /api/v1/classrooms/{classroomID}/sessions/{sessionID}", a.user("", a.endSession))
 	mux.HandleFunc("PUT /api/v1/classrooms/{classroomID}/sessions/{sessionID}/attendance/me", a.user("", a.joinSession))
+	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/sessions/{sessionID}/conference-token", a.user("", a.conferenceJoin))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()

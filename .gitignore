@@ -9,6 +9,7 @@
 *.dsn
 .my.cnf
 mysql-client.cnf
+livekit-credentials.json
 
 # Build and machine-specific settings
 **/.gradle/

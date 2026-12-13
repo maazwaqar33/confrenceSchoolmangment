@@ -108,9 +108,9 @@ The Phase 2 API remains running at `https://127.0.0.1:8444`. The Android feasibi
 
 The physical USB device was unused. Physical Android compatibility, managed-device recovery, real projector latency, battery and temperature, and the WAN-disconnected LAN checks remain open. Reproduce those on the physical bench using the [Phase 0 procedure](PHASE-0.md#reproduce-the-lab).
 
-## December 13, 2026 ? Native Linux and MySQL
+## December 13, 2026 — Native Linux and MySQL
 
-**Status:** Phase 2 MySQL and native Linux workflows passed the local lab gates below. Institutional cutover and production verification are open. [Project checklist](CHECKLIST.md) ? [Native Linux guide](NATIVE-LINUX.md) ? [Architecture decision](decisions/0003-native-linux-mysql.md)
+**Status:** Phase 2 MySQL and native Linux workflows passed the local lab gates below. Institutional cutover and production verification are open. [Project checklist](CHECKLIST.md) · [Native Linux guide](NATIVE-LINUX.md) · [Architecture decision](decisions/0003-native-linux-mysql.md)
 
 - Replaced PostgreSQL with MySQL Community Server and InnoDB in the Phase 2 backend. Preserved the REST contract, roster and device authorization, session idempotency, credential lifetimes and restricted audit writes. Separate schema and API accounts connect on a private Unix socket in the same-host deployment.
 - Added native Linux provisioning, a systemd unit for the Go API and a container-free Nginx/LiveKit lab. Docker is optional for reproducing prior evidence. The old PostgreSQL lab remains available as a rollback source.
@@ -136,8 +136,38 @@ The same Node HTTPS smoke workload was run against the retained Windows API plus
 | Active-session read | 30 | 6.35 / 27.36 ms | 3.10 / 11.13 ms |
 | Idempotent attendance | 30 | 4.77 / 7.49 ms | 2.55 / 3.19 ms |
 
-Native LiveKit forwarded one synthetic H.264 track to all 30 subscribers for 55 seconds with 40.7 Mbps aggregate receive bitrate, 0% reported packet loss and zero subscriber errors. The original container lab recorded 39.8 Mbps with the same number of subscriptions and no reported loss. Near the end of the native workload, seven one-second process samples gave a median of 14% and p95 of 16% of one logical core. LiveKit process RSS was 158 MiB, compared with 89 MiB before the run. The earlier container sample used working set, so it cannot establish a memory saving against process RSS. MySQL RSS was approximately 427?428 MiB with a 64 MiB InnoDB buffer pool during the WSL samples. The Go API process RSS was 56 MiB. A matched-host comparison remains open.
+Native LiveKit forwarded one synthetic H.264 track to all 30 subscribers for 55 seconds with 40.7 Mbps aggregate receive bitrate, 0% reported packet loss and zero subscriber errors. The original container lab recorded 39.8 Mbps with the same number of subscriptions and no reported loss. Near the end of the native workload, seven one-second process samples gave a median of 14% and p95 of 16% of one logical core. LiveKit process RSS was 158 MiB, compared with 89 MiB before the run. The earlier container sample used working set, so it cannot establish a memory saving against process RSS. MySQL RSS was approximately 427–428 MiB with a 64 MiB InnoDB buffer pool during the WSL samples. The Go API process RSS was 56 MiB. A matched-host comparison remains open.
 
 ### Open checks
 
 MySQL 8.4 LTS package validation, positive verified MySQL TCP TLS, institution server installation and systemd restart, isolated WAN-disconnect, independent-host backup restore and production package vulnerability review were not run. Use the [native Linux guide](NATIVE-LINUX.md) for these checks. No Android UI changed in this task. Native media on a physical device, Wi-Fi frame drops, projector latency, battery and thermal measurements remain open under the [Phase 0 procedure](PHASE-0.md#reproduce-the-lab). The native test services used alternate ports while the previous lab was available.
+
+## December 13, 2026 | Phase 3 conference access
+
+**Status:** The server-side join feature passed local verification. Client controls and the production room lifecycle remain open. The [Phase 3 guide](PHASE-3.md) covers configuration and verification. The [checklist](CHECKLIST.md) tracks the remaining feature gates.
+
+- Assigned teachers and students can request one-minute LiveKit credentials for their exact active classroom session. MySQL checks the roster and current session before signing. Tokens allow camera, microphone and subscriptions. They carry opaque room and participant identities, and responses use `Cache-Control: no-store`.
+- Added the WSS configuration and OpenAPI operation. No database migration, runtime dependency or service was added. The feature is opt-in through a protected signing-credentials file. See the [decision record](decisions/0004-conference-credentials.md).
+
+| Check | Observed result |
+| --- | --- |
+| Go format, vet, tests, module verification and Windows/Linux builds | Passed with Go 1.27.5. Unit coverage exercised invalid WSS configuration, credential expiry and room and participant grants. |
+| MySQL integration and race suite | Passed against MySQL 8.0.46 on Ubuntu 24.04 WSL. Covered assigned roles, wrong classroom and session IDs, absent and device credentials, unsupported roles, removed membership, disabled accounts, ended sessions and disabled conference configuration. |
+| HTTPS and native LiveKit WSS smoke | Passed with `node deployment/phase2/smoke.mjs`. Native API `18445`, native LiveKit 1.14.0 through Nginx `18443`. Both teacher and student bearer credentials reached the signaling service through the trusted lab CA. The existing accounts, enrollment and attendance checks and all nine Phase 0 signaling regression tests passed. |
+| Two-client media probe | Passed with isolated Go SDK v2.20.1 test clients. A teacher and a student joined the same opaque room using the new API, observed the enforced publishing grants, and relayed synthetic VP8 and Opus RTP after explicit subscription. The first probe waited for the video announcement before sending the frames. The corrected probe sent frames while waiting for announcements and verified both streams. The local reproduction files are under the ignored `.phase2-tools/conference-client/` directory. |
+| OpenAPI and supply chain | Redocly lint and Node syntax checks passed. `govulncheck` reported no reachable backend vulnerabilities. Gitleaks and the staged diff check passed. |
+
+### Development measurements
+
+In a matched back-to-back HTTPS smoke on the same WSL lab, the Phase 2 and conference-enabled APIs used the same MySQL instance. Results are median / p95, with nearest-rank p95. One earlier run showed a 39.57 ms attendance p95 while media test tooling was building. The repeated back-to-back run below recorded 3.22 ms.
+
+| Request | Samples | Phase 2 | Conference enabled |
+| --- | ---: | ---: | ---: |
+| Login | 4 per build | 24.83 / 41.16 ms | 22.81 / 29.55 ms |
+| Active session read | 30 per build | 2.54 / 10.27 ms | 2.75 / 9.99 ms |
+| Idempotent attendance | 30 per build | 2.22 / 2.93 ms | 2.54 / 3.22 ms |
+| Conference credential | 30 | Unavailable | 1.35 / 1.66 ms |
+
+The Go signing benchmark measured 5.9 microseconds and about 4.4 KiB allocated per issuance operation on the Intel i5-12500T host, excluding MySQL and HTTPS. In one synthetic media run, the teacher and student SDK joins took 56 ms and 18 ms respectively. This is a same-host join sample.
+
+**NOT RUN** on classroom hardware. Client UI, WAN-disconnected LAN, sustained audio/video, packet loss, resource use under class load, device temperature and battery checks stay open. Implement room eviction and reconnect enforcement for already-issued LiveKit credentials before institutional release. Retest with the [Phase 3 lab procedure](PHASE-3.md#verify).

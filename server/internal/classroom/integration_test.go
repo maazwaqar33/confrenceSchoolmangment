@@ -94,7 +94,9 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	server := httptest.NewTLSServer(NewHandler(store, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	media := &Conference{url: "wss://conference.test", key: "integration", secret: make([]byte, 32)}
+	server := httptest.NewTLSServer(NewHandler(store, logger, media))
 	defer server.Close()
 	client := testAPI{base: server.URL, client: server.Client()}
 	client.client.Timeout = 12 * time.Second
@@ -196,6 +198,25 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	call("GET", active, display.Token, nil, 200, nil)
 	call("GET", active, outsider.Token, nil, 404, nil)
 	sessionPath := fmt.Sprintf("%s/sessions/%d", root, session.ID)
+	conferencePath := sessionPath + "/conference-token"
+	var teacherJoin, studentJoin ConferenceJoin
+	call("POST", conferencePath, "", nil, 401, nil)
+	call("POST", conferencePath, teacher.Token, nil, 200, &teacherJoin)
+	call("POST", conferencePath, student.Token, nil, 200, &studentJoin)
+	if studentJoin.ServerURL != media.url || studentJoin.Token == "" || studentJoin.Token == teacherJoin.Token {
+		t.Fatal("expected LiveKit URL and distinct participant credentials")
+	}
+	call("POST", conferencePath, display.Token, nil, 403, nil)
+	call("POST", conferencePath, admin.Token, nil, 403, nil)
+	call("POST", conferencePath, outsider.Token, nil, 404, nil)
+	call("POST", fmt.Sprintf("%s/sessions/%d/conference-token", other, session.ID), outsider.Token, nil, 404, nil)
+	call("POST", root+"/sessions/0/conference-token", student.Token, nil, 400, nil)
+	disabled := httptest.NewTLSServer(NewHandler(store, logger, nil))
+	defer disabled.Close()
+	unconfigured := testAPI{base: disabled.URL, client: disabled.Client()}
+	if code, err := unconfigured.call("POST", conferencePath, student.Token, nil, nil); err != nil || code != 503 {
+		t.Fatalf("unconfigured conference returned %d, want 503 (error %v)", code, err)
+	}
 	join := sessionPath + "/attendance/me"
 	var firstJoin, secondJoin Attendance
 	call("PUT", join, student.Token, nil, 200, &firstJoin)
@@ -207,8 +228,11 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	call("DELETE", sessionPath, student.Token, nil, 404, nil)
 	call("DELETE", sessionPath, teacher.Token, nil, 204, nil)
 	call("PUT", join, student.Token, nil, 404, nil)
+	call("POST", conferencePath, student.Token, nil, 404, nil)
 	var next Session
 	call("PUT", active, teacher.Token, nil, 201, &next)
+	nextConference := fmt.Sprintf("%s/sessions/%d/conference-token", root, next.ID)
+	call("POST", conferencePath, student.Token, nil, 404, nil)
 	call("DELETE", sessionPath, teacher.Token, nil, 204, nil)
 	var stillActive Session
 	call("GET", active, student.Token, nil, 200, &stillActive)
@@ -273,6 +297,7 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	}
 	call("GET", deviceMe, device.Token, nil, 200, nil)
 	call("GET", v1+"/auth/me", device.Token, nil, 401, nil)
+	call("POST", nextConference, device.Token, nil, 401, nil)
 	call("GET", deviceMe, student.Token, nil, 401, nil)
 	call("GET", root+"/devices", admin.Token, nil, 200, nil)
 	call("GET", root+"/devices", student.Token, nil, 403, nil)
@@ -285,10 +310,13 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	memberPath := fmt.Sprintf("%s/members/%d", root, student.Account.ID)
 	call("DELETE", memberPath, admin.Token, nil, 204, nil)
 	call("GET", deviceMe, device.Token, nil, 401, nil)
+	call("POST", nextConference, student.Token, nil, 404, nil)
 	call("PUT", memberPath, admin.Token, nil, 204, nil)
 	call("GET", deviceMe, device.Token, nil, 401, nil)
 	call("GET", active, student.Token, nil, 200, nil)
+	call("POST", nextConference, student.Token, nil, 200, nil)
 	call("DELETE", fmt.Sprintf("%s/accounts/%d", v1, student.Account.ID), admin.Token, nil, 204, nil)
+	call("POST", nextConference, student.Token, nil, 401, nil)
 	call("GET", v1+"/auth/me", student.Token, nil, 401, nil)
 	call("POST", v1+"/auth/login", "", map[string]string{"username": student.Account.Username, "password": fixturePassword}, 401, nil)
 	call("POST", v1+"/auth/logout", teacher.Token, nil, 204, nil)
