@@ -40,8 +40,9 @@ Check a gate after its evidence is linked in [Progress](PROGRESS.md). Use the [t
 - [x] **6 Android thumbnail capture** — Verify system consent denial and grant, visible sharing, end-to-end teacher preview and class-end projection cleanup on the emulator. [Progress](PROGRESS.md)
 - [x] **6 Selected live-view implementation** — Verify Android screen-video publication, class-end capture release, native LiveKit connection eviction and rejection of rejoin with an issued credential. [Progress](PROGRESS.md)
 - [ ] **6 Teacher playback validation** — Verify decoded video and cleanup in a teacher browser that trusts the local media CA. Record the team’s results for M-04. [Testing checklist](TESTING-CHECKLIST.md#manual-classroom-cases)
-- [ ] **6 Monitoring release gate** — Measure resource use and reliability on 30 physical devices on an isolated classroom LAN.
-- [ ] **7 Whiteboard** — Synchronize strokes and snapshots, recover on reconnect and persist work.
+- [ ] **6 Monitoring release gate (UAT)** — Measure resource use and reliability on 30 physical devices on an isolated classroom LAN (M-05). API 29, current physical and managed-device checks also remain open (M-06). These gates apply to release.
+- [x] **7 Whiteboard implementation** — Draw on Android and web, persist the ordered session board, recover on reconnect, and support teacher clear and SVG export. [Phase 7 guide](PHASE-7.md)
+- [ ] **7 Whiteboard release gate** — Verify the target Wi-Fi, client performance, supported physical tablets and institutional gateway during classroom validation (W-04 and W-05). [Team testing checklist](TESTING-CHECKLIST.md#manual-classroom-cases)
 - [ ] **8 Quizzes** — Verify timed delivery, duplicate submissions, reconnect and marking.
 
 ## Phases 9–12 — Validation and release

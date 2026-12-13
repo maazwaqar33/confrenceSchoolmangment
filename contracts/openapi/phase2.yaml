@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Classroom Studio API
-  version: 0.6.2
-  description: Local classroom accounts, membership, device enrollment, sessions, presence, media and documents over HTTPS and WSS.
+  version: 0.7.0
+  description: Local classrooms, devices, media, documents and whiteboards over HTTPS and WSS.
 servers:
   - url: https://127.0.0.1:8444
 security:
@@ -590,6 +590,49 @@ paths:
       responses:
         '101': {description: Read-only WebSocket accepted}
         default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/whiteboard/operations:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    post:
+      operationId: postWhiteboardOperation
+      summary: Append a stroke or clear the active classroom board
+      description: Assigned teachers and students can draw. Only assigned teachers can clear. Retrying the same operation ID and payload with the same user returns its original revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WhiteboardOperation'}
+      responses:
+        '200': {$ref: '#/components/responses/WhiteboardEvent'}
+        '201': {$ref: '#/components/responses/WhiteboardEvent'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/whiteboard/events:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    get:
+      operationId: followWhiteboard
+      summary: Follow the board revisions over WSS
+      description: The first client text message supplies token and after. The server verifies classroom access before sending a WhiteboardBatch. Afterward the connection is read-only. Policy close 1008 signals that access ended. See the Phase 7 guide for the resume protocol.
+      security: []
+      responses:
+        '101':
+          description: WebSocket upgrade accepted. The client has five seconds to authenticate.
+          x-websocket-server-message:
+            title: WhiteboardBatch
+            type: object
+            required: [after, ready, events]
+            properties:
+              after: {type: integer, minimum: 0, maximum: 4096}
+              ready: {type: boolean, description: The connection has caught up to available revisions.}
+              reset: {type: boolean, description: Discard the previous local board and adopt the supplied cursor.}
+              events:
+                type: array
+                maxItems: 64
+                items: {$ref: '#/components/schemas/WhiteboardEvent'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     UserBearer:
@@ -633,6 +676,11 @@ components:
       required: true
       schema: {$ref: '#/components/schemas/ID'}
   responses:
+    WhiteboardEvent:
+      description: The committed board operation and its revision
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/WhiteboardEvent'}
     LiveViewCredential:
       description: One-minute credential scoped to a single LiveKit room and the permitted participant role.
       content:
@@ -699,6 +747,30 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Session'}
   schemas:
+    WhiteboardOperation:
+      type: object
+      required: [id, kind]
+      properties:
+        id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'}
+        kind: {type: string, enum: [stroke, clear]}
+        color: {type: string, enum: [navy, blue, teal, red], description: Required for a stroke.}
+        points:
+          type: array
+          minItems: 1
+          maxItems: 96
+          description: Required for a stroke. Coordinates are normalized to the shared 1600 by 1000 canvas.
+          items:
+            type: object
+            properties:
+              x: {type: integer, minimum: 0, maximum: 1600, default: 0}
+              y: {type: integer, minimum: 0, maximum: 1000, default: 0}
+    WhiteboardEvent:
+      allOf:
+        - $ref: '#/components/schemas/WhiteboardOperation'
+        - type: object
+          required: [revision]
+          properties:
+            revision: {type: integer, minimum: 1, maximum: 4096}
     LiveViewID:
       type: string
       pattern: '^monitoring-[A-Za-z0-9_-]{43}$'

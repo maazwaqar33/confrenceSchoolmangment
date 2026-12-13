@@ -28,15 +28,17 @@ var (
 )
 
 type api struct {
-	store      *Store
-	logger     *slog.Logger
-	conference *Conference
-	documents  *Documents
-	thumbnails thumbnails
-	live       *liveViews
-	dummy      string
-	hashSlots  chan struct{}
-	logins     loginBudget
+	store             *Store
+	logger            *slog.Logger
+	conference        *Conference
+	documents         *Documents
+	thumbnails        thumbnails
+	live              *liveViews
+	dummy             string
+	hashSlots         chan struct{}
+	logins            loginBudget
+	whiteboard        sessionWatch
+	whiteboardSockets chan struct{}
 }
 
 type endpoint func(http.ResponseWriter, *http.Request) error
@@ -45,6 +47,7 @@ type userEndpoint func(http.ResponseWriter, *http.Request, Account) error
 func NewHandler(store *Store, logger *slog.Logger, conference *Conference, documents *Documents) http.Handler {
 	value, _ := newCredential(userPrefix)
 	a := &api{store: store, logger: logger, conference: conference, documents: documents, dummy: hashPassword(value), hashSlots: make(chan struct{}, 4)}
+	a.whiteboardSockets = make(chan struct{}, 128)
 	if conference != nil && conference.control != nil {
 		a.live = &liveViews{control: conference.control}
 	}
@@ -88,6 +91,8 @@ func NewHandler(store *Store, logger *slog.Logger, conference *Conference, docum
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-page", a.user("", a.documentPage))
 	mux.HandleFunc("PUT /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-page", a.user(Teacher, a.updateDocumentPage))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-events", a.user("", a.documentPageEvents))
+	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/sessions/{sessionID}/whiteboard/operations", a.user("", a.addWhiteboardOperation))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/whiteboard/events", a.wrap(a.whiteboardEvents))
 	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/device-presence", a.user(Teacher, a.devicePresence))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -198,6 +203,8 @@ func (a *api) respondError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, message = 415, "unsupported_document", errPDF.Error()
 	case errors.Is(err, errDocumentQuota):
 		status, code, message = 409, "document_quota", errDocumentQuota.Error()
+	case errors.Is(err, errWhiteboardLimit):
+		status, code, message = 409, "whiteboard_full", errWhiteboardLimit.Error()
 	case errors.Is(err, errRateLimit):
 		status, code, message = 429, "rate_limited", errRateLimit.Error()
 		w.Header().Set("Retry-After", "60")
@@ -321,6 +328,9 @@ func (a *api) me(w http.ResponseWriter, _ *http.Request, actor Account) error {
 func (a *api) logout(w http.ResponseWriter, r *http.Request, _ Account) error {
 	digest, _ := bearer(r, userPrefix)
 	err := a.store.logout(r.Context(), digest)
+	if err == nil {
+		a.whiteboard.notifyAll()
+	}
 	if err == nil && a.live != nil {
 		a.live.revoke(func(view *liveView) bool { return bytes.Equal(digest, view.teacherDigest) })
 	}
@@ -364,6 +374,9 @@ func (a *api) disableAccount(w http.ResponseWriter, r *http.Request, actor Accou
 		return err
 	}
 	err = a.store.disableAccount(r.Context(), actor.ID, id)
+	if err == nil {
+		a.whiteboard.notifyAll()
+	}
 	if err == nil && a.live != nil {
 		a.live.revoke(func(view *liveView) bool { return view.student == id || view.teacher.ID == id })
 	}
@@ -408,6 +421,9 @@ func (a *api) removeMember(w http.ResponseWriter, r *http.Request, actor Account
 		return err
 	}
 	err = a.store.removeMember(r.Context(), actor.ID, classroomID, id)
+	if err == nil {
+		a.whiteboard.notifyAll()
+	}
 	if err == nil && a.live != nil {
 		a.live.revoke(func(view *liveView) bool {
 			return view.classroom == classroomID && (view.student == id || view.teacher.ID == id)
@@ -528,8 +544,9 @@ func (a *api) endSession(w http.ResponseWriter, r *http.Request, actor Account) 
 			a.live.revoke(func(view *liveView) bool { return view.session == id })
 		}
 		if a.documents != nil {
-			a.documents.notify(documentSession{classroomID, id})
+			a.documents.notify(id)
 		}
+		a.whiteboard.notify(id)
 	}
 	return reply(w, 204, nil, err)
 }

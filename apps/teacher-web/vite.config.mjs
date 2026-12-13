@@ -13,6 +13,12 @@ if (address) {
         throw new Error('TEACHER_API_ORIGIN must be a trusted HTTPS origin');
     }
     proxy = {
+        '^/api/v1/classrooms/[^/]+/sessions/[^/]+/whiteboard/events$': {
+            target: target.origin,
+            ws: true,
+            changeOrigin: false,
+            agent: new Agent({ ca: caFile ? readFileSync(caFile) : undefined }),
+        },
         '/api': {
             target: target.origin,
             changeOrigin: true,

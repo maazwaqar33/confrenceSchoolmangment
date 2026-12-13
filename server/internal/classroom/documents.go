@@ -17,7 +17,6 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -37,12 +36,10 @@ var (
 )
 
 type Documents struct {
-	root          *os.Root
-	uploads       chan struct{}
-	done          chan struct{}
-	mu            sync.Mutex
-	followers     map[documentSession]map[chan struct{}]struct{}
-	followerCount int
+	root    *os.Root
+	uploads chan struct{}
+	done    chan struct{}
+	sessionWatch
 }
 
 type DocumentVersion struct {
@@ -81,7 +78,6 @@ func OpenDocuments(path string) (*Documents, error) {
 	}
 	return &Documents{
 		root: root, uploads: make(chan struct{}, 4), done: make(chan struct{}),
-		followers: make(map[documentSession]map[chan struct{}]struct{}),
 	}, nil
 }
 

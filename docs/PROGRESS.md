@@ -281,4 +281,30 @@ Selected LiveKit viewing and its active revocation and reconnect tests remain op
 | Android | Build, lint and four Compose tests passed with separate debug API and LiveKit CA files. The JVM unit-test task had no sources. Lint reported zero errors, ten warnings and two hints. The emulator exposed a missing SDK notification icon and an unreachable ICE address. After adding the capture notification and using a routable lab address, native LiveKit listed the Android screen-video track. The Android system confirmed MediaProjection release after class end. |
 | Contract and supply chain | Redocly and Node syntax checks passed. `govulncheck` and `npm audit` reported zero findings. The private CycloneDX inventory lists 42 web components including the existing Apache-2.0 LiveKit Web SDK pin. |
 
-The signaling samples measure teardown of connected client sockets on the local native lab. **NOT RUN** for decoded live video in a trusted desktop browser, on 30 physical tablets on a WAN-disconnected classroom LAN, or on an API 29 physical tablet. The Windows desktop did not trust the disposable media CA. Its trust store was left unchanged. The team can verify playback, classroom Wi-Fi and sustained WebRTC in cases M-04 through M-06. Phase 7 remains pending review of the Phase 6 gates.
+The signaling samples measure teardown of connected client sockets on the local native lab. **NOT RUN** for decoded live video in a trusted desktop browser, on 30 physical tablets on a WAN-disconnected classroom LAN, or on an API 29 physical tablet. The Windows desktop did not trust the disposable media CA. Its trust store was left unchanged. The team can verify playback, classroom Wi-Fi and sustained WebRTC in cases M-04 through M-06.
+
+## 2026-12-13 · Phase 7 shared whiteboard
+
+The 30-physical-tablet monitoring test moves to UAT at the project owner's direction. M-05 remains a release gate. M-04 trusted-browser LiveKit playback and M-06 supported physical-device coverage remain open for monitoring. Phase 7 uses a separate vector connection and can be developed and exercised independently of those media checks.
+
+- Added a session board with Android and web drawing, MySQL revisions, bounded catch-up over WSS, teacher-only audited clear and SVG export in the teacher workspace. Upgrades require migration `004_whiteboard.sql` and a restricted grant refresh. [Phase 7 guide](PHASE-7.md)
+- Added assignable W-01 through W-05 testing cases for synchronization, access loss, restart, device compatibility and UAT performance. [Team testing checklist](TESTING-CHECKLIST.md#manual-classroom-cases)
+- Used the existing Go, MySQL, browser Canvas and Android Compose services and dependencies. The board holds up to 768 visible strokes, 4,096 operations per session and one retryable write per client. [Decision record](decisions/0010-vector-whiteboard.md)
+
+| Verification | Actual result |
+| --- | --- |
+| Go formatting, vet, unit tests, module verification and Windows build | Passed. Native Linux build and `go test -race -count=1 -v ./...` against MySQL 8.0.46 on Ubuntu 24.04 WSL passed all 10 tests, including the classroom lifecycle test. Verified migration replay, restricted grants, wrong-class and cross-origin denial, idempotency, audited clear, resume and class-end policy close. |
+| Native TLS smoke | Three `node deployment/phase7/smoke.mjs` runs passed with the disposable local CA. Verified ordered writes, immediate access loss on membership removal, two-batch snapshot replay and a reset after clear. The first run also verified class-end eviction. |
+| Teacher workspace | `npm run build` passed TypeScript and Vite. Six Chrome Playwright tests passed. Reviewed whiteboard screenshots at 1366×950 and 390×820. The build reports the existing large lazy LiveKit chunk. |
+| Android | `assembleDebug lintDebug connectedDebugAndroidTest` passed on the API 36.1 emulator. Five instrumented UI tests passed. `testDebugUnitTest` reported `NO-SOURCE`. |
+| Live teacher and Android workflow | Chrome and the emulator drew on the same native MySQL-backed session over trusted TLS. Reviewed portrait and landscape, confirmed the browser rendered the Android stroke, cut the emulator TLS relay and verified the missed stroke appeared after reconnect. Both views cleared when the teacher ended the session. A fresh API process also recovered both previously drawn strokes from MySQL. Screenshots are in ignored lab state. |
+| Contract, dependency and deployment checks | Redocly minimal lint passed. `govulncheck` and `npm audit` reported zero findings. Trivy generated a seven-component Go SBOM with zero findings in the cached vulnerability database. No dependency versions changed. Native MySQL provisioning passed `bash -n`. |
+| Secret controls | Gitleaks passed on the staged Phase 7 changes. Verified ignore rules for synthetic credential fixtures, DSNs, keys, captures and generated lab state. |
+
+### Performance evidence
+
+72 sequential 20-point strokes per run, from HTTPS publish start to WSS receive on one synthetic subscriber. Median/p95 were **7.01/11.24 ms**, **6.86/8.92 ms** and **6.94/10.15 ms**. A fresh 72-stroke view arrived in **7.38 ms**, **5.69 ms** and **6.57 ms**, in two batches. The local benchmark excludes touch sampling and client rendering and has no pre-feature latency baseline. During the smoke window, sampled RSS was about 56 MiB for the Go API and 410 MiB for the disposable MySQL process. Before the connection cut, the emulator TLS relay counted 2,194 bytes sent and 4,078 received across the initial HTTPS request, WSS upgrade and drawing exchange. These samples describe a short local run.
+
+The main web bundle moved from 72.19 to 72.36 kB gzip. The lazy board bundle is 2.84 kB gzip. Global CSS moved from 1.13 to 1.38 kB gzip.
+
+**NOT RUN** on physical API 29/current tablets, an institutional HTTPS gateway or 30 tablets on isolated classroom Wi-Fi. Sustained CPU, RAM, bandwidth, battery, thermal and frame measurements on classroom hardware remain W-04/W-05. A full institutional backup-and-restore exercise with whiteboard data is also pending. Document-overlay annotation and tablet export are outside this board implementation. Phase 8 awaits review.

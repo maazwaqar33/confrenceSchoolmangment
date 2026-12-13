@@ -254,9 +254,11 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	}
 	call("PUT", join, outsider.Token, nil, 404, nil)
 	documentStream := testDocuments(t, client, owner, classA.ID, root, other, sessionPath, teacher.Token, student.Token, outsider.Token)
+	boardStream := testWhiteboard(t, client, owner, session.ID, sessionPath, teacher.Token, student.Token, outsider.Token, admin.Token)
 	call("DELETE", sessionPath, student.Token, nil, 404, nil)
 	call("DELETE", sessionPath, teacher.Token, nil, 204, nil)
 	testDocumentStreamEnded(t, documentStream)
+	assertBoardClosed(t, boardStream)
 	call("PUT", join, student.Token, nil, 404, nil)
 	call("POST", conferencePath, student.Token, nil, 404, nil)
 	call("POST", projectionPath, teacher.Token, nil, 404, nil)

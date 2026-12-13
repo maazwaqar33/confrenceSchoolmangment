@@ -101,45 +101,9 @@ func (a *api) updateDocumentPage(w http.ResponseWriter, r *http.Request, actor A
 		return audit(ctx, tx, actor.ID, "document.page", id, session.classroomID)
 	})
 	if err == nil && changed {
-		a.documents.notify(session)
+		a.documents.notify(session.sessionID)
 	}
 	return reply(w, http.StatusOK, result, err)
-}
-
-func (d *Documents) follow(session documentSession) (chan struct{}, bool) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.followerCount >= 128 || len(d.followers[session]) >= 64 {
-		return nil, false
-	}
-	if d.followers[session] == nil {
-		d.followers[session] = make(map[chan struct{}]struct{})
-	}
-	updates := make(chan struct{}, 1)
-	d.followers[session][updates] = struct{}{}
-	d.followerCount++
-	return updates, true
-}
-
-func (d *Documents) unfollow(session documentSession, updates chan struct{}) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	delete(d.followers[session], updates)
-	if len(d.followers[session]) == 0 {
-		delete(d.followers, session)
-	}
-	d.followerCount--
-}
-
-func (d *Documents) notify(session documentSession) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for updates := range d.followers[session] {
-		select {
-		case updates <- struct{}{}:
-		default:
-		}
-	}
 }
 
 func (a *api) documentPageEvents(w http.ResponseWriter, r *http.Request, actor Account) error {
@@ -150,11 +114,11 @@ func (a *api) documentPageEvents(w http.ResponseWriter, r *http.Request, actor A
 	if err := checkMediaSession(r.Context(), a.store.db, session.classroomID, session.sessionID, actor); err != nil {
 		return err
 	}
-	updates, ok := a.documents.follow(session)
+	updates, ok := a.documents.follow(session.sessionID)
 	if !ok {
 		return errBusy
 	}
-	defer a.documents.unfollow(session, updates)
+	defer a.documents.unfollow(session.sessionID, updates)
 	socket, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return nil // Accept owns the handshake response.

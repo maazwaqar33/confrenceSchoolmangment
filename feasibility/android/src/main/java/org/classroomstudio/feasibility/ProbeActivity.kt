@@ -156,6 +156,9 @@ class ProbeActivity : ComponentActivity() {
                     Text("Documents lab")
                 }
                 Button(enabled = connection == Connection.Offline, onClick = {
+                    startActivity(Intent(this@ProbeActivity, WhiteboardActivity::class.java))
+                }) { Text("Whiteboard lab") }
+                Button(enabled = connection == Connection.Offline, onClick = {
                     startActivity(Intent(this@ProbeActivity, DeviceStatusActivity::class.java))
                 }) {
                     Text("Device status lab")

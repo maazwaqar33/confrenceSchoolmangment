@@ -113,3 +113,23 @@ button.secondary { background: #dbeafe; color: #172554; }
     background: #f1f5f9;
     text-align: center;
 }
+.whiteboard { padding: clamp(12px, 2vw, 24px); }
+.whiteboard h2 { margin: 0; }
+.whiteboard .toolbar { margin-top: 0; }
+.whiteboard .actions { justify-content: flex-start; }
+.ink { display: inline-flex; align-items: center; gap: .4rem; text-transform: capitalize; }
+.ink[aria-pressed="true"] { border-color: #2563eb; box-shadow: inset 0 0 0 1px #2563eb; }
+.ink-swatch { width: .8rem; height: .8rem; border-radius: 50%; }
+.board-surface {
+    position: relative;
+    aspect-ratio: 8 / 5;
+    width: min(100%, max(320px, (100dvh - 460px) * 1.6));
+    margin-inline: auto;
+    margin-top: 1rem;
+    border: 1px solid #94a3b8;
+    background: white;
+    border-radius: .5rem;
+    overflow: hidden;
+    touch-action: none;
+}
+.board-surface canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }

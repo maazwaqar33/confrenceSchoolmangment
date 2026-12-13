@@ -28,7 +28,7 @@ Native Android students on physical tablets/phones; teacher web dashboard; brows
 | Media | LiveKit server and Android/Web SDKs; local ICE/TURN when needed |
 | Backend | Go modular monolith, REST/OpenAPI, WebSocket |
 | Web | React, TypeScript, Vite, Tailwind/shadcn-ui as appropriate, PDF.js |
-| Whiteboard | Native Canvas and shared vector protocol; evaluate Konva.js/Excalidraw for web |
+| Whiteboard | Android Compose Canvas, browser Canvas and a shared versioned vector protocol |
 | Storage | MySQL, local SSD filesystem; Android Room and app-private files |
 | Gateway | Nginx, institutional CA (e.g. step-ca), local DNS |
 | Deployment | Native Linux packages and systemd services; optional Compose labs, Forgejo and local CI |
@@ -80,7 +80,7 @@ Standard mode: conferences, content, quizzes, whiteboard, authorized screen shar
 |---|---|
 | PDF/slides/images | Download/cache once; page/zoom/annotation events |
 | Stored video | Local Media3 playback with synchronized play/pause/seek |
-| Whiteboard | Batched vector strokes, snapshots, sequence recovery |
+| Whiteboard | Session-scoped MySQL event log, HTTPS writes and bounded WSS snapshot/revision recovery. [Protocol](PHASE-7.md#protocol) |
 | Live desktop/Android/camera | Hardware-encoded WebRTC SFU |
 | Quiz/commands/status | Small authenticated WebSocket messages |
 | Monitoring | Heartbeat idle; 320x180 compressed thumbnails every 3–5 s when authorized; selected live stream on demand |
