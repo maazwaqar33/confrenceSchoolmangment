@@ -4,6 +4,7 @@
     <debug-overrides>
         <trust-anchors>
             <certificates src="@raw/phase0_ca" />
+            <certificates src="@raw/phase5_api_ca" />
         </trust-anchors>
     </debug-overrides>
 </network-security-config>

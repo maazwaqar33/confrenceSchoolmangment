@@ -89,9 +89,21 @@ func serve(ctx context.Context, logger *slog.Logger, store *classroom.Store) err
 	if err != nil {
 		return err
 	}
+	documents, err := classroom.OpenDocuments(os.Getenv("CLASSROOM_DOCUMENT_DIR"))
+	if err != nil {
+		return err
+	}
+	if documents != nil {
+		defer documents.Close()
+		startup, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := store.DocumentsReady(startup); err != nil {
+			return errors.New("run classroom migrate before enabling documents")
+		}
+	}
 	server := &http.Server{
 		Addr:              address,
-		Handler:           classroom.NewHandler(store, logger, conference),
+		Handler:           classroom.NewHandler(store, logger, conference, documents),
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

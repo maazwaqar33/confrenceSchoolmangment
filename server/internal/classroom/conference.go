@@ -107,11 +107,11 @@ func (c *Conference) identifier(message string) string {
 	return hex.EncodeToString(c.mac(message)[:16])
 }
 
-type mediaSessionQueryer interface {
+type rowQueryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func checkMediaSession(ctx context.Context, db mediaSessionQueryer, classroomID, sessionID int64, actor Account) error {
+func checkMediaSession(ctx context.Context, db rowQueryer, classroomID, sessionID int64, actor Account) error {
 	var id int64
 	err := db.QueryRowContext(ctx, `SELECT s.id FROM classroom_sessions s
 		JOIN classroom_members m ON m.classroom_id = s.classroom_id

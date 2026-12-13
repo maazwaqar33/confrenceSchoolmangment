@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Classroom Studio API
-  version: 0.4.0
-  description: Local classroom accounts, membership, device enrollment, sessions and media access over HTTPS.
+  version: 0.5.0
+  description: Local classroom accounts, membership, device enrollment, sessions, media and documents over HTTPS and WSS.
 servers:
   - url: https://127.0.0.1:8444
 security:
@@ -331,6 +331,110 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/documents:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+    get:
+      operationId: listDocumentVersions
+      summary: List immutable PDFs available to an assigned teacher or student
+      parameters:
+        - $ref: '#/components/parameters/After'
+      responses:
+        '200':
+          description: Up to 50 versions ordered by ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DocumentVersion'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: uploadDocumentVersion
+      summary: Upload a PDF as an assigned teacher
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema: {type: string, maxLength: 120}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_-]{16,64}$'}
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema: {type: string, format: binary, description: Maximum 20 MiB}
+      responses:
+        '201': {$ref: '#/components/responses/DocumentVersion'}
+        '200': {$ref: '#/components/responses/DocumentVersion'}
+        '409': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+        '415': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/documents/{documentID}/content:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - name: documentID
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ID'}
+    get:
+      operationId: downloadDocumentVersion
+      summary: Download an authorized immutable PDF attachment
+      parameters:
+        - name: Range
+          in: header
+          schema: {type: string}
+          description: One byte range for resuming a download.
+        - name: If-Range
+          in: header
+          schema: {type: string}
+          description: The strong ETag returned by the previous download.
+      responses:
+        '200': {$ref: '#/components/responses/DocumentFile'}
+        '206': {$ref: '#/components/responses/DocumentFile'}
+        '304': {description: The authorized resource matches the supplied validator}
+        '416': {description: The requested range could not be served}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-page:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    get:
+      operationId: getDocumentPage
+      summary: Read the active lesson PDF and page snapshot
+      responses:
+        '200': {$ref: '#/components/responses/DocumentPage'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: updateDocumentPage
+      summary: Set the current lesson PDF and page as an assigned teacher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [document_id, page]
+              properties:
+                document_id: {$ref: '#/components/schemas/ID'}
+                page: {type: integer, minimum: 1, maximum: 10000}
+      responses:
+        '200': {$ref: '#/components/responses/DocumentPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-events:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomID'
+      - $ref: '#/components/parameters/SessionID'
+    get:
+      operationId: followDocumentPage
+      summary: Follow the active lesson PDF and page over WSS
+      description: Send a user bearer in the upgrade request. Each server text message is a DocumentPage snapshot.
+      responses:
+        '101': {description: Read-only WebSocket accepted}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     UserBearer:
@@ -363,6 +467,28 @@ components:
       required: true
       schema: {$ref: '#/components/schemas/ID'}
   responses:
+    DocumentVersion:
+      description: Stored document metadata. A retry of the same upload returns the original version.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/DocumentVersion'}
+    DocumentFile:
+      description: Immutable PDF bytes
+      headers:
+        ETag:
+          schema: {type: string}
+        Content-Disposition:
+          schema: {type: string}
+        Accept-Ranges:
+          schema: {type: string}
+      content:
+        application/pdf:
+          schema: {type: string, format: binary}
+    DocumentPage:
+      description: Current page snapshot for an active class
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/DocumentPage'}
     LiveKitCredential:
       description: One-minute credential for the requested media room
       headers:
@@ -395,6 +521,23 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Session'}
   schemas:
+    DocumentVersion:
+      type: object
+      required: [id, name, version, size, sha256, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {type: string}
+        version: {type: integer, minimum: 1}
+        size: {type: integer, format: int64, minimum: 1}
+        sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+        created_at: {type: string, format: date-time}
+    DocumentPage:
+      type: object
+      required: [revision]
+      properties:
+        document_id: {$ref: '#/components/schemas/ID'}
+        page: {type: integer, minimum: 1, maximum: 10000}
+        revision: {type: string, pattern: '^(0|[1-9][0-9]{0,18})$'}
     APIError:
       type: object
       required: [error]

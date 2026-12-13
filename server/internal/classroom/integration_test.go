@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -96,7 +97,12 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	defer store.Close()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	media := &Conference{url: "wss://conference.test", key: "integration", secret: make([]byte, 32), projectionLab: true}
-	server := httptest.NewTLSServer(NewHandler(store, logger, media))
+	documents, err := OpenDocuments(filepath.Join(t.TempDir(), "private-files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer documents.Close()
+	server := httptest.NewTLSServer(NewHandler(store, logger, media, documents))
 	defer server.Close()
 	client := testAPI{base: server.URL, client: server.Client()}
 	client.client.Timeout = 12 * time.Second
@@ -143,6 +149,7 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	call("POST", v1+"/accounts", admin.Token, map[string]string{"username": student.Account.Username, "role": "student", "password": fixturePassword}, 409, nil)
 	var classA, classB Classroom
 	call("POST", v1+"/classrooms", admin.Token, map[string]string{"name": "Phase 2 A " + suffix}, 201, &classA)
+	defer cleanDocumentTestRows(t, owner, classA.ID)
 	call("POST", v1+"/classrooms", admin.Token, map[string]string{"name": "Phase 2 B " + suffix}, 201, &classB)
 	root := fmt.Sprintf("%s/classrooms/%d", v1, classA.ID)
 	other := fmt.Sprintf("%s/classrooms/%d", v1, classB.ID)
@@ -224,7 +231,7 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 	}
 	call("POST", fmt.Sprintf("%s/sessions/%d/conference-token", other, session.ID), outsider.Token, nil, 404, nil)
 	call("POST", root+"/sessions/0/conference-token", student.Token, nil, 400, nil)
-	disabled := httptest.NewTLSServer(NewHandler(store, logger, nil))
+	disabled := httptest.NewTLSServer(NewHandler(store, logger, nil, nil))
 	defer disabled.Close()
 	unconfigured := testAPI{base: disabled.URL, client: disabled.Client()}
 	if code, err := unconfigured.call("POST", conferencePath, student.Token, nil, nil); err != nil || code != 503 {
@@ -241,8 +248,10 @@ func TestMySQLClassroomLifecycle(t *testing.T) {
 		t.Fatal("repeat attendance replaced the original join")
 	}
 	call("PUT", join, outsider.Token, nil, 404, nil)
+	documentStream := testDocuments(t, client, owner, classA.ID, root, other, sessionPath, teacher.Token, student.Token, outsider.Token)
 	call("DELETE", sessionPath, student.Token, nil, 404, nil)
 	call("DELETE", sessionPath, teacher.Token, nil, 204, nil)
+	testDocumentStreamEnded(t, documentStream)
 	call("PUT", join, student.Token, nil, 404, nil)
 	call("POST", conferencePath, student.Token, nil, 404, nil)
 	call("POST", projectionPath, teacher.Token, nil, 404, nil)

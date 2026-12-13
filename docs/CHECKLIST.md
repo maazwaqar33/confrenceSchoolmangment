@@ -32,7 +32,9 @@ Check a gate after its evidence is linked in [Progress](PROGRESS.md). The [archi
 - [x] **4 Projection lab** — Authorize teacher-to-display screen video and verify native LiveKit and the browser receiver. [Phase 4 guide](PHASE-4.md)
 - [ ] **4 Projection clients** — Integrate the teacher capture UI and teacher-approved student sharing with consent and recovery.
 - [ ] **4 Projection release gate** — Verify class-end and revoked access enforcement, projector interoperability, sustained quality and glass-to-glass latency on classroom hardware.
-- [ ] **5 Documents** — Authorize downloads, cache documents and synchronize viewing.
+- [x] **5 Document repository** — Verify classroom authorization, versioned PDF uploads, resumable downloads and a paired backup restore. [Phase 5 guide](PHASE-5.md)
+- [x] **5 Offline viewing and page sync** — Download and verify PDFs, reopen them offline, and follow the teacher over WSS on the Android emulator. [Progress](PROGRESS.md)
+- [ ] **5 Document release gate** — Verify isolated-LAN operation and sustained rendering and page synchronization on low-end institution tablets. Approve shared-device offline retention.
 - [ ] **6 Monitoring** — Verify consent, authorized roster thumbnails, selected view and 30-device capacity.
 - [ ] **7 Whiteboard** — Synchronize strokes and snapshots, recover on reconnect and persist work.
 - [ ] **8 Quizzes** — Verify timed delivery, duplicate submissions, reconnect and marking.

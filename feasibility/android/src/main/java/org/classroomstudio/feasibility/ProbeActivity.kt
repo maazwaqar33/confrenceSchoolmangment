@@ -140,6 +140,9 @@ class ProbeActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Classroom Studio", color = Color(0xFF172554), style = MaterialTheme.typography.headlineMedium)
+                Button(onClick = { startActivity(Intent(this@ProbeActivity, DocumentsActivity::class.java)) }) {
+                    Text("Documents lab")
+                }
                 Text(
                     "${connection.label} · ${if (sharing) "Sharing screen" else "Screen sharing off"}",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

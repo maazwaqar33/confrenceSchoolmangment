@@ -30,6 +30,7 @@ type api struct {
 	store      *Store
 	logger     *slog.Logger
 	conference *Conference
+	documents  *Documents
 	dummy      string
 	hashSlots  chan struct{}
 	logins     loginBudget
@@ -38,9 +39,9 @@ type api struct {
 type endpoint func(http.ResponseWriter, *http.Request) error
 type userEndpoint func(http.ResponseWriter, *http.Request, Account) error
 
-func NewHandler(store *Store, logger *slog.Logger, conference *Conference) http.Handler {
+func NewHandler(store *Store, logger *slog.Logger, conference *Conference, documents *Documents) http.Handler {
 	value, _ := newCredential(userPrefix)
-	a := &api{store: store, logger: logger, conference: conference, dummy: hashPassword(value), hashSlots: make(chan struct{}, 4)}
+	a := &api{store: store, logger: logger, conference: conference, documents: documents, dummy: hashPassword(value), hashSlots: make(chan struct{}, 4)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", a.wrap(a.health))
 	mux.HandleFunc("POST /api/v1/auth/login", a.wrap(a.login))
@@ -65,6 +66,12 @@ func NewHandler(store *Store, logger *slog.Logger, conference *Conference) http.
 	mux.HandleFunc("PUT /api/v1/classrooms/{classroomID}/sessions/{sessionID}/attendance/me", a.user("", a.joinSession))
 	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/sessions/{sessionID}/conference-token", a.user("", a.conferenceJoin))
 	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/sessions/{sessionID}/projection-token", a.user("", a.projectionJoin))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/documents", a.user("", a.listDocuments))
+	mux.HandleFunc("POST /api/v1/classrooms/{classroomID}/documents", a.user(Teacher, a.uploadDocument))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/documents/{documentID}/content", a.user("", a.downloadDocument))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-page", a.user("", a.documentPage))
+	mux.HandleFunc("PUT /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-page", a.user(Teacher, a.updateDocumentPage))
+	mux.HandleFunc("GET /api/v1/classrooms/{classroomID}/sessions/{sessionID}/document-events", a.user("", a.documentPageEvents))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
@@ -168,6 +175,10 @@ func (a *api) respondError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, message = 413, "body_too_large", errBodySize.Error()
 	case errors.Is(err, errMediaType):
 		status, code, message = 415, "unsupported_media_type", errMediaType.Error()
+	case errors.Is(err, errPDF):
+		status, code, message = 415, "unsupported_document", errPDF.Error()
+	case errors.Is(err, errDocumentQuota):
+		status, code, message = 409, "document_quota", errDocumentQuota.Error()
 	case errors.Is(err, errRateLimit):
 		status, code, message = 429, "rate_limited", errRateLimit.Error()
 		w.Header().Set("Retry-After", "60")
@@ -470,7 +481,11 @@ func (a *api) endSession(w http.ResponseWriter, r *http.Request, actor Account) 
 	if err != nil {
 		return err
 	}
-	return reply(w, 204, nil, a.store.endSession(r.Context(), actor.ID, classroomID, id))
+	err = a.store.endSession(r.Context(), actor.ID, classroomID, id)
+	if err == nil && a.documents != nil {
+		a.documents.notify(documentSession{classroomID, id})
+	}
+	return reply(w, 204, nil, err)
 }
 
 func (a *api) joinSession(w http.ResponseWriter, r *http.Request, actor Account) error {

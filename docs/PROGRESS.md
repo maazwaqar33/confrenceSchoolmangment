@@ -196,3 +196,25 @@ The eager web build bundled 794.63 kB of JavaScript (220.22 kB gzip). Deferring 
 ### Open checks
 
 Teacher capture UI integration, teacher-approved student sharing, live class-end eviction, reconnect enforcement, direct browser certificate provisioning, physical projector performance, low-end device CPU and RAM, frame drops, battery, temperature and WAN-disconnected deployment remain open. The lab uses controlled synthetic data while those gates are pending.
+
+## December 13, 2026 | Phase 5 documents
+
+**Status:** The document workflow passed in the native Linux and Android emulator lab. The physical tablet and isolated classroom LAN release checks remain open. [Phase 5 guide](PHASE-5.md) · [Project checklist](CHECKLIST.md)
+
+- Added classroom PDF uploads, immutable versions, role and roster authorization, upload idempotency, byte and count limits, and audited teacher actions. MySQL stores metadata and a private Linux directory holds the files. Authorized downloads support one byte range and a strong ETag.
+- Added the active lesson page API and authenticated WebSocket snapshots. Connection queues are bounded, reconnecting clients receive the latest revision, and session end closes followers.
+- Added an Android documents screen with the system PDF picker, Room-backed offline downloads, SHA-256 verification and a platform PDF renderer in an isolated process. The cache is private to one account and server profile. The app excludes PDF files and metadata from Android backup and transfer rules. [Decision record](decisions/0006-classroom-documents.md)
+
+| Check | Observed result |
+| --- | --- |
+| Go build, format, vet, unit tests, module verification and MySQL race tests | Passed for the Phase 5 code. Migration 002 applied without editing the earlier schema. Integration coverage included role and cross-classroom denial, wrong file type, oversized and truncated files, name validation, upload replay, range and conditional GET, page revisions, WebSocket reconnect, and session-end denial. |
+| Native HTTPS smoke and restore | `node deployment/phase5/smoke.mjs` passed. Restored a synthetic MySQL dump to an isolated schema and verified both restored PDF objects against their stored SHA-256 hashes. The existing API's accounts, enrollment, and attendance smoke also passed. |
+| Android offline build and lint | Passed on Gradle 8.14 and JDK 21. Two Compose tests passed on the Android 16 emulator. The JVM unit-test task had no sources. Lint reported zero errors, ten warnings and one hint. |
+| Android document workflow | The emulator displayed the online catalog, followed a two-page synthetic PDF over WSS, rendered it in the isolated service, and reopened the saved PDF offline after restarting the app. After a rotation fix, it preserved the active cached page in landscape with the emulator route to the API removed. A teacher selected a PDF in Android's system picker and uploaded it to the authorized classroom. Inspected the portrait, landscape and teacher-upload screenshots under the ignored `.phase2-tools/phase5-emulator/` directory. |
+| Contracts and security | Redocly OpenAPI lint and Node syntax check passed. `govulncheck` reported no reachable Go vulnerabilities and the cached Trivy backend CycloneDX scan listed seven components and zero vulnerabilities. Reviewed the added Room and Coder WebSocket dependency licenses. The staged diff check and Gitleaks scan passed. |
+
+The first synthetic PDF uploaded in 10.84 ms. Thirty teacher page writes measured a median of 4.70 ms and p95 of 6.71 ms. A separate Windows loopback-to-WSL run of 30 teacher HTTPS updates through student WSS receipt measured 6.88 ms median and 56.77 ms p95. The emulator UI verified the page change in 2.18 seconds in one run including UI Automator's polling and XML dump. This is an observation of UI automation and includes overhead beyond page delivery. One emulator main-process sample showed 110,014 KiB proportional set size. The sample includes the existing feasibility app.
+
+On a before-and-after local smoke, active-session read p95 changed from 10.90 ms to 10.76 ms and idempotent attendance p95 from 3.67 ms to 3.80 ms. These are development samples.
+
+**NOT RUN** on physical Android API 29 or low-RAM tablets, and on a WAN-disconnected classroom LAN. Sustained rendering, frame timing, temperature, battery and institutional offline retention policy still require the target environment. Follow the [Phase 5 procedure](PHASE-5.md#verify-the-lab) to reproduce the tests.

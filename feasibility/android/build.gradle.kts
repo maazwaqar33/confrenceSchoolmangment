@@ -3,15 +3,22 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("com.android.application") version "8.13.2"
     kotlin("android") version "2.2.21"
+    kotlin("kapt") version "2.2.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.21"
 }
 
 val labCa = layout.projectDirectory.file("../media/lab-state/ca.crt")
+val documentCa = providers.environmentVariable("PHASE5_API_CA_FILE")
+    .map { file(it) }.orElse(labCa.asFile)
 val labResources = layout.buildDirectory.dir("generated/labResources")
 val stageLabCa by tasks.registering(Sync::class) {
     from(labCa) {
         into("raw")
         rename { "phase0_ca.crt" }
+    }
+    from(documentCa) {
+        into("raw")
+        rename { "phase5_api_ca.crt" }
     }
     into(labResources)
 }
@@ -48,6 +55,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.12.0")
     implementation("androidx.compose.material3:material3")
     implementation("io.livekit:livekit-android:2.32.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.room:room-runtime:2.8.4")
+    kapt("androidx.room:room-compiler:2.8.4")
 
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

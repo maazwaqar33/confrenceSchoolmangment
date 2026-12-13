@@ -55,6 +55,8 @@ Media uses direct negotiated WebRTC transport to the local media service, not HT
 
 Backend modules: auth, users, classrooms, sessions, conference, projection, monitoring, documents, whiteboard, quizzes, devices, audit. Store relational metadata and audit records in MySQL; file bytes in protected storage. Define versioned REST and WebSocket contracts, event IDs, sequence numbers, acknowledgments, snapshots and reconnect recovery. Separate transient media state from durable learning data. Use local server time for timed activities and synchronized playback.
 
+The document repository serves immutable PDF versions through authorized HTTPS byte ranges. Android stores checked downloads in app-private files and catalogs them in Room. A session WebSocket distributes the current document version and page revision. See the [Phase 5 guide](PHASE-5.md).
+
 ## 4. Android compatibility and management
 Proposed minSdk 29 (Android 10); verify dependency support before committing. Test API 29, 30, 31/32, 33, 34, 35, 36 and latest stable release (verify current SDK). Use latest validated stable compile/target SDK. Recommend security-supported Android 14+ for production subject to OEM update status; older OS compatibility is not a security approval.
 

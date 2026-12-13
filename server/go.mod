@@ -3,6 +3,7 @@ module github.com/maazwaqar33/confrenceSchoolmangment/server
 go 1.27.5
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/go-sql-driver/mysql v1.11.0
 	golang.org/x/crypto v0.61.0
 )
